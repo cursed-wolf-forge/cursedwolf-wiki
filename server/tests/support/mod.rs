@@ -84,9 +84,20 @@ impl TestWiki {
     }
 
     pub async fn open(folder: TempDir, identity: IdentitySource) -> Self {
+        let remote = remote_of(folder.path());
+        Self::open_on(folder, remote, identity).await
+    }
+
+    pub async fn open_beside(&self) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let remote = remote_of(self.folder.path());
+        Self::open_on(folder, remote, IdentitySource::Tailscale).await
+    }
+
+    async fn open_on(folder: TempDir, remote: String, identity: IdentitySource) -> Self {
         let config = Config {
             docs_dir: folder.path().join("clone"),
-            docs_remote: Some(remote_of(folder.path())),
+            docs_remote: Some(remote),
             bind: "127.0.0.1:0".parse().unwrap(),
             identity,
         };

@@ -14,7 +14,6 @@ use crate::{
 };
 
 pub(super) const DRAFTS: &str = "refs/heads/drafts/";
-pub(super) const PUSHED_DRAFTS: &str = "refs/remotes/origin/drafts/";
 
 const BASE_BLOB: &str = "Wiki-Base-Blob: ";
 const PARENT: &str = "Wiki-Parent: /";
@@ -56,15 +55,13 @@ impl Wiki {
         let Some(commit) = self.find_draft(key).await? else {
             return Ok(None);
         };
-        let pushed_name = format!("{PUSHED_DRAFTS}{}", key.name());
-        let pushed = load_refs(self.git(), &pushed_name).await?;
         let (_, draft) = self.load_draft_commit(key, &commit).await?;
         Ok(Some(Draft {
             markdown: draft.markdown,
             base_blob: draft.base_blob,
             parent: draft.parent.map(|parent| parent.as_str().to_owned()),
             saved_at: draft.author.at.to_string(),
-            pushed: pushed.get(&pushed_name) == Some(&commit),
+            pushed: self.is_pushed(key, &commit),
         }))
     }
 

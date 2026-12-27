@@ -1,9 +1,7 @@
 use std::time::Duration;
 
-use anyhow::Result;
-
 use super::Wiki;
-use crate::git::{push_drafts, repack};
+use crate::git::repack;
 
 const FETCH_EVERY: Duration = Duration::from_secs(60);
 const TIDY_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -54,10 +52,6 @@ impl Wiki {
         let _writing = self.0.writing.lock().await;
         // The failure is logged and shown by /api/health.
         let _ = self.sync_main().await;
-    }
-
-    pub async fn push_drafts(&self) -> Result<()> {
-        push_drafts(self.git()).await
     }
 
     async fn push_drafts_forever(&self) {

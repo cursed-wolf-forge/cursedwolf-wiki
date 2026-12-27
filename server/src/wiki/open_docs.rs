@@ -5,11 +5,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-use super::{
-    DraftKey,
-    drafts::{DRAFTS, PUSHED_DRAFTS},
-    uploads::uploads_folder,
-};
+use super::{DraftKey, drafts::DRAFTS, push_drafts::record_pushed, uploads::uploads_folder};
 use crate::{
     config::Config,
     git::{
@@ -19,6 +15,7 @@ use crate::{
     pages::FileName,
 };
 
+const FETCHED_DRAFTS: &str = "refs/remotes/origin/drafts/";
 const MARK: &str = "wiki.draftsRestored";
 const REMOTE: &str = "remote.origin.url";
 
@@ -77,23 +74,25 @@ async fn clone(dir: &Path, remote: Option<&str>) -> Result<()> {
 async fn restore_drafts(git: &Git) -> Result<()> {
     let main = load_files(git, "refs/remotes/origin/main", "").await?;
     let mut updates = Vec::new();
-    for (name, commit) in load_refs(git, PUSHED_DRAFTS).await? {
-        let name = name.trim_start_matches(PUSHED_DRAFTS);
-        if let Some(key) = DraftKey::from_name(name) {
-            let branch_folder = key.attachments_folder();
-            let folder = uploads_folder(git, &key);
-            fs::create_dir_all(&folder)?;
-            for (path, file) in load_files(git, &commit, &branch_folder).await? {
-                let upload = path
-                    .strip_prefix(&format!("{branch_folder}/"))
-                    .and_then(FileName::parse);
-                if let Some(upload) = upload
-                    && main.get(&path) != Some(&file)
-                {
-                    write_object_to_file(git, &file.blob, &folder.join(upload.as_str())).await?;
-                }
+    for (name, commit) in load_refs(git, FETCHED_DRAFTS).await? {
+        let name = name.trim_start_matches(FETCHED_DRAFTS);
+        let Some(key) = DraftKey::from_name(name) else {
+            continue;
+        };
+        let branch_folder = key.attachments_folder();
+        let folder = uploads_folder(git, &key);
+        fs::create_dir_all(&folder)?;
+        for (path, file) in load_files(git, &commit, &branch_folder).await? {
+            let upload = path
+                .strip_prefix(&format!("{branch_folder}/"))
+                .and_then(FileName::parse);
+            if let Some(upload) = upload
+                && main.get(&path) != Some(&file)
+            {
+                write_object_to_file(git, &file.blob, &folder.join(upload.as_str())).await?;
             }
         }
+        updates.push(record_pushed(name, &commit));
         updates.push(RefUpdate::Set {
             name: format!("{DRAFTS}{name}"),
             commit,

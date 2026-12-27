@@ -4,7 +4,7 @@ A private wiki for two people. Pages are Markdown files in a separate Git
 repository (`cursedwolf-docs`); this repository holds only the app.
 
 - `server/`: Rust (Axum). Owns a clone of the docs repo, serves the API and the
-  built web app from one binary. It is the only process that writes to Git.
+  built web app from one binary. It makes all writes to Git.
 - `web/`: React and TypeScript, built by Vite. Renders and edits Markdown.
 - The app is reachable only over Tailscale. There is no login and no public
   address.
@@ -58,12 +58,16 @@ cooking/birria-tacos/_files/a.png  that page's attachments
 - A draft that equals the saved page is deleted. Moving a page moves everyone's
   drafts of it. Deleting a page keeps them, and no other page takes the path of
   a kept draft.
-- The server is the only writer of `drafts/*`. Its local branches are the truth,
-  and each push makes the remote's match them (`git push --prune --force`,
-  limited to `drafts/*`). It reads the remote's drafts once, while cloning, and
-  a clone is not used until they are restored. So run one server per docs
-  repository: a second one would delete the first one's draft branches. Try
-  changes against a copy of the repository.
+- The local draft branches are the truth. Before a push the server records the
+  commit in `refs/pushed/drafts/<branch>/<commit>`, and it only replaces or
+  deletes a remote draft that still holds a commit it recorded
+  (`--force-with-lease`). So several servers can share a docs repository, and a
+  lost reply does no harm.
+- When another server has written the same person's draft of the same page, the
+  remote keeps that one and this server keeps its own, with `pushed` false.
+- The remote's drafts are read once, while cloning, and a clone is not used until
+  they are restored. A draft discarded on one server stays on any other server
+  that has a copy, which pushes it again.
 - **Conflicts**: a save names the blob it started from. If the page has changed,
   the server tries `git merge-file`. A clean merge is saved; an overlap returns
   409 with both versions. Nothing is overwritten silently.

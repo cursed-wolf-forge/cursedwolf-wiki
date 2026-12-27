@@ -8,6 +8,7 @@ mod history;
 mod land;
 mod move_page;
 mod open_docs;
+mod push_drafts;
 mod read;
 mod save_page;
 mod uploads;
@@ -48,6 +49,8 @@ struct Inner {
     writing: Mutex<()>,
     fetching: Mutex<Option<JoinHandle<Result<String>>>>,
     drafts_changed: Notify,
+    pushing: Mutex<()>,
+    pushed: RwLock<HashMap<String, String>>,
     uploads: Mutex<HashMap<PathBuf, String>>,
     _lock: File,
 }
@@ -84,6 +87,8 @@ impl Wiki {
             writing: Mutex::default(),
             fetching: Mutex::default(),
             drafts_changed: Notify::new(),
+            pushing: Mutex::default(),
+            pushed: RwLock::default(),
             uploads: Mutex::default(),
             _lock: lock,
             git,
