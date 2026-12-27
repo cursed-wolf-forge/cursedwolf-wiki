@@ -146,7 +146,7 @@ function Article({ page, draft, hash, historyShown, onEdit }: ArticleProps) {
     restorePlace(path);
   }, [path, hash]);
   useEffect(() => {
-    document.title = `${page.title} · Cursedwolf Wiki`;
+    document.title = `${page.title} · Cursed Wolf Wiki`;
   }, [page.title]);
 
   return (

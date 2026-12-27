@@ -1,7 +1,7 @@
 # Deploy
 
 One always-on Fly.io machine in Sydney, reachable only from the tailnet. No
-public address. A shared 256 MB machine is about US$2.19 a month and its 1 GB
+public address. In Sydney a shared 256 MB machine is US$2.78 a month and its 1 GB
 volume US$0.15.
 
 The container runs `tailscaled` and the server. `tailscale serve` publishes the

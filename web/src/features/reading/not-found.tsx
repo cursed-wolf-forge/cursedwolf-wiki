@@ -18,7 +18,7 @@ export function NotFound({ path }: { path: string }) {
     (recentPath) => pages.find((page) => page.path === recentPath) ?? [],
   );
   useEffect(() => {
-    document.title = 'Page not found · Cursedwolf Wiki';
+    document.title = 'Page not found · Cursed Wolf Wiki';
   }, []);
 
   return (

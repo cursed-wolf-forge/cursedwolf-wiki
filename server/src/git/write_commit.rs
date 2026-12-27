@@ -55,7 +55,7 @@ pub async fn write_commit(
         .env("GIT_AUTHOR_NAME", &author.name)
         .env("GIT_AUTHOR_EMAIL", &author.email)
         .env("GIT_AUTHOR_DATE", &date)
-        .env("GIT_COMMITTER_NAME", "Cursedwolf Wiki")
+        .env("GIT_COMMITTER_NAME", "Cursed Wolf Wiki")
         .env("GIT_COMMITTER_EMAIL", "wiki@localhost")
         .env("GIT_COMMITTER_DATE", &date)
         .stdin(message)

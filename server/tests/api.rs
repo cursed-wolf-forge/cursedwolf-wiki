@@ -30,7 +30,7 @@ async fn save_pushes_one_commit_by_the_person() {
     assert_eq!(test.remote_file("main", "README.md"), text);
     assert_eq!(
         test.remote(&["log", "--format=%an <%ae> %cn: %s", "main"]),
-        "kit <kit@example.com> Cursedwolf Wiki: Update Home\n\
+        "kit <kit@example.com> Cursed Wolf Wiki: Update Home\n\
          Robin <robin@example.com> Robin: Seed"
     );
     assert_eq!(test.clone_git(&["status", "--porcelain"]), "");

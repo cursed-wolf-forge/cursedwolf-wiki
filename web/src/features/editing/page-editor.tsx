@@ -206,7 +206,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
     };
   }, [session]);
   useEffect(() => {
-    document.title = `Editing ${title || 'new page'} · Cursedwolf Wiki`;
+    document.title = `Editing ${title || 'new page'} · Cursed Wolf Wiki`;
   }, [title]);
 
   if (save.kind === 'conflict') {
