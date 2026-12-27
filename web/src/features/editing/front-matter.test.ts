@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readTitle, setTitle, splitFrontMatter } from './front-matter.ts';
+import { readTitle, setBody, setText, setTitle, splitFrontMatter } from './front-matter.ts';
 
 describe('splitFrontMatter', () => {
   test.each([
@@ -17,6 +17,23 @@ describe('splitFrontMatter', () => {
   test('does not take a rule in the body for front matter', () => {
     expect(splitFrontMatter('Text\n\n---\n\nMore\n\n---\n').frontMatter).toBe('');
   });
+});
+
+describe('setText', () => {
+  test('takes the title and body, and keeps the order', () => {
+    const now = '---\ntitle: New\norder: 4\n---\n\nNew text\n';
+    const old = '---\ntitle: Old\norder: 1\n---\n\nOld text\n';
+    expect(setText(now, old)).toBe('---\ntitle: Old\norder: 4\n---\n\nOld text\n');
+  });
+
+  test('gives the text as it is when either title cannot be read', () => {
+    const broken = '---\ntitle: "open\n---\n\nText\n';
+    expect(setText('---\ntitle: A\n---\n\nB\n', broken)).toBe(broken);
+  });
+});
+
+test('setBody leaves a gap after front matter that ends the file', () => {
+  expect(setBody('---\ntitle: A\n---', 'Text\n')).toBe('---\ntitle: A\n---\n\nText\n');
 });
 
 describe('setTitle', () => {

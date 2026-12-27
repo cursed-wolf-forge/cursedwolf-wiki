@@ -3,9 +3,11 @@ import { Button } from '#ui/button.tsx';
 import { Notice } from '#ui/notice.tsx';
 import { toRelativeTime } from '../../lib/format-time.ts';
 import { TextDiff } from '../history/text-diff.tsx';
+import { TextField } from '#ui/field.tsx';
 import { MarkdownInput } from '../raw-editor/markdown-input.tsx';
 import { ScreenHeader } from '../shell/screen-header.tsx';
 import styles from './conflict-screen.module.css';
+import { readTitle, setBody, setText, setTitle, splitFrontMatter } from './front-matter.ts';
 import { DiscardDialog } from './discard-dialog.tsx';
 import type { ConflictPage } from './session-api.ts';
 
@@ -20,7 +22,10 @@ type ConflictScreenProps = {
 
 export function ConflictScreen(props: ConflictScreenProps) {
   const { path, title, theirs, yours, onResolve, onReturn } = props;
-  const [result, setResult] = useState(yours);
+  // The order in the tree and anything else above the text can only have changed on their side.
+  const mine = setText(theirs.markdown, yours);
+  const [result, setResult] = useState(mine);
+  const resultTitle = readTitle(result);
   const [busy, setBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
   const resolve = async (markdown: string) => {
@@ -33,7 +38,12 @@ export function ConflictScreen(props: ConflictScreenProps) {
         <Button onClick={onReturn} disabled={busy}>
           Back to editing
         </Button>
-        <Button look="primary" busy={busy} disabled={busy} onClick={() => void resolve(result)}>
+        <Button
+          look="primary"
+          busy={busy}
+          disabled={busy || resultTitle?.trim() === ''}
+          onClick={() => void resolve(result)}
+        >
           {busy ? 'Saving…' : 'Save result'}
         </Button>
       </ScreenHeader>
@@ -50,7 +60,7 @@ export function ConflictScreen(props: ConflictScreenProps) {
               <Button disabled={busy} onClick={() => setDropping(true)}>
                 Keep theirs
               </Button>
-              <Button disabled={busy} onClick={() => void resolve(yours)}>
+              <Button disabled={busy} onClick={() => void resolve(mine)}>
                 Keep mine
               </Button>
             </div>
@@ -59,13 +69,26 @@ export function ConflictScreen(props: ConflictScreenProps) {
             Lines marked − are only in {theirs.updatedBy}'s version. Lines marked + are only in
             yours.
           </p>
-          <TextDiff before={theirs.markdown} after={yours} />
+          <TextDiff before={toDiffText(theirs.markdown)} after={toDiffText(yours)} />
         </section>
         <section>
           <h2>Result</h2>
           <p>This starts as your version. Edit it until it says what the page should say.</p>
+          {resultTitle !== null && (
+            <TextField
+              label="Title"
+              autoComplete="off"
+              value={resultTitle}
+              error={resultTitle.trim() === '' ? 'Enter a title for the page.' : null}
+              onChange={(next) => setResult(setTitle(result, next))}
+            />
+          )}
           <div className={styles.result}>
-            <MarkdownInput source={yours} label="Result" onChange={setResult} />
+            <MarkdownInput
+              source={splitFrontMatter(mine).body}
+              label="Text"
+              onChange={(body) => setResult((file) => setBody(file, body))}
+            />
           </div>
         </section>
       </main>
@@ -78,4 +101,9 @@ export function ConflictScreen(props: ConflictScreenProps) {
       )}
     </>
   );
+}
+
+function toDiffText(markdown: string): string {
+  const title = readTitle(markdown);
+  return title === null ? markdown : `Title: ${title}\n\n${splitFrontMatter(markdown).body}`;
 }

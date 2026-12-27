@@ -1,6 +1,6 @@
 import type { ConflictPage, SaveFailure, SessionApi } from './session-api.ts';
 import { type EditTarget, toTargetKey } from './edit-target.ts';
-import { readTitle } from './front-matter.ts';
+import { readTitle, setBody, setText, splitFrontMatter } from './front-matter.ts';
 import type { LocalDrafts } from './local-drafts.ts';
 
 type SaveState =
@@ -53,6 +53,8 @@ export class EditingSession {
   private draftRequest: Promise<void> | null = null;
   private draftOnServer: ServerDraft | null;
   private draftUncertain = false;
+  /** A save did not get through, so a draft that does tells that the wiki is back. */
+  private isUnreachable = false;
   private serverMayHaveDraft: boolean;
   private deviceFailed = false;
   private saving: Promise<boolean> | null = null;
@@ -120,27 +122,33 @@ export class EditingSession {
             ? { kind: 'conflict', current: reply.current }
             : { kind: 'failed', reason: reply.reason, message: reply.message },
       });
-      this.scheduleDraft();
+      this.isUnreachable = reply.reason === 'unreachable';
+      if (this.state.markdown === sent) this.keepDraft();
+      else this.scheduleDraft();
       return false;
     }
 
     const { page } = reply;
-    const typed = this.state.markdown !== sent;
-    const merged = page.markdown !== sent;
+    const now = this.state.markdown;
+    const typed = now !== sent;
+    // The editor holds only the body. The server may add to the front matter without touching it.
+    const bodyChanged = splitFrontMatter(page.markdown).body !== splitFrontMatter(sent).body;
+    const merged = reply.merged && !isSameButFileNames(page.markdown, sent);
     const previousKey = toTargetKey(target);
     this.draftOnServer = null;
     this.serverMayHaveDraft = this.draftUncertain;
+    this.isUnreachable = false;
     this.set({
       target: { kind: 'page', path: page.path },
-      save: { kind: 'saved', merged: reply.merged },
-      ...(typed && merged && base.blob !== null
+      save: { kind: 'saved', merged },
+      ...(typed && bodyChanged && base.blob !== null
         ? // The text on screen lacks the other person's lines. Keeping the old base makes the next
           // save merge them again, where the new one would delete them.
           {}
         : {
-            markdown: typed ? this.state.markdown : page.markdown,
+            markdown: typed ? moveText(now, sent, page.markdown) : page.markdown,
             base: { markdown: page.markdown, blob: page.blob },
-            revision: this.state.revision + (merged ? 1 : 0),
+            revision: this.state.revision + (bodyChanged && !typed ? 1 : 0),
           }),
     });
     this.scheduleDraft();
@@ -212,6 +220,13 @@ export class EditingSession {
     this.serverTimer = setTimeout(() => void this.saveServerDraft(), SERVER_DELAY);
   }
 
+  /** After a failed save the draft is already kept, so the status says where. */
+  private keepDraft(): void {
+    const isOnServer = this.draftOnServer?.markdown === this.state.markdown;
+    this.set({ draft: isOnServer ? 'server' : this.deviceFailed ? 'lost' : 'device' });
+    this.serverTimer = setTimeout(() => void this.saveServerDraft(), SERVER_DELAY);
+  }
+
   private async saveLocalDraft(): Promise<void> {
     clearTimeout(this.localTimer);
     if (!this.state.dirty || this.discarded) return;
@@ -236,7 +251,7 @@ export class EditingSession {
   private async saveServerDraft(): Promise<void> {
     if (this.draftRequest !== null) await this.draftRequest;
     if (!this.state.dirty || this.discarded || this.state.save.kind === 'saving') return;
-    if (this.draftOnServer?.markdown === this.state.markdown) return;
+    if (!this.isUnreachable && this.draftOnServer?.markdown === this.state.markdown) return;
     this.draftRequest ??= this.sendDraft();
     await this.draftRequest;
   }
@@ -247,7 +262,12 @@ export class EditingSession {
     const reply = await this.api.saveDraft(target, { markdown, baseBlob: base.blob });
     this.draftRequest = null;
     this.draftUncertain = !reply.ok;
-    if (reply.ok) this.draftOnServer = { markdown, savedAt: reply.savedAt };
+    if (reply.ok) {
+      this.draftOnServer = { markdown, savedAt: reply.savedAt };
+      const { save } = this.state;
+      if (this.isUnreachable && save.kind === 'failed') this.set({ save: { kind: 'idle' } });
+      this.isUnreachable = false;
+    }
     if (this.discarded || this.state.markdown !== markdown) return;
     this.set({ draft: reply.ok ? 'server' : this.deviceFailed ? 'lost' : 'device' });
     if (reply.ok) await this.saveLocalDraft();
@@ -277,4 +297,16 @@ export class EditingSession {
     this.state = { ...next, dirty: next.markdown !== next.base.markdown };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Carries what was typed during a save over to the file the server now has. */
+function moveText(now: string, sent: string, saved: string): string {
+  if (readTitle(now) !== readTitle(sent)) return setText(saved, now);
+  return setBody(saved, splitFrontMatter(now).body);
+}
+
+/** The server renames an uploaded file when its name is taken. That is not another person's edit. */
+function isSameButFileNames(a: string, b: string): boolean {
+  const names = /_files\/[^)\s"'>]+/g;
+  return a.replace(names, '_files/') === b.replace(names, '_files/');
 }

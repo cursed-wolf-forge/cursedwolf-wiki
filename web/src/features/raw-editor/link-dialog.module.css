@@ -5,17 +5,29 @@
 }
 
 .pages button {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
   width: 100%;
   min-height: var(--row);
   padding: 4px 8px;
-  overflow: hidden;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--accent);
   text-align: left;
+}
+
+.pages :is(span, small) {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Some of the section shows beside even the longest title. */
+.pages small {
+  min-width: 72px;
+  color: var(--muted);
 }
 
 .pages button:hover {

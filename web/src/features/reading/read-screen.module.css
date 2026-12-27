@@ -13,12 +13,17 @@
 }
 
 .columns {
-  display: flex;
+  container-type: inline-size;
+  display: grid;
+}
+
+/* The text is centred with or without the contents list, which only uses the space beside it. */
+.columns > * {
+  grid-area: 1 / 1;
 }
 
 .article {
   display: grid;
-  flex: 1;
   grid-template-columns:
     minmax(var(--page-padding), 1fr) minmax(0, 720px)
     minmax(var(--page-padding), 1fr);
@@ -90,6 +95,12 @@
 .skeletonTitle {
   max-width: 320px;
   margin-bottom: 40px;
+}
+
+@container (min-width: 1120px) {
+  .article[data-contents] > * {
+    --wide-end: calc((100cqi - 720px) / 2);
+  }
 }
 
 @media (max-width: 767px) {

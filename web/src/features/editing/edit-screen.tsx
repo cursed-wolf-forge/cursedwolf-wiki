@@ -1,7 +1,6 @@
 import { ORPCError } from '@orpc/client';
-import { Button } from '#ui/button.tsx';
-import { EmptyState } from '#ui/empty-state.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
+import { LoadFailure } from '../reading/load-failure.tsx';
 import { NotFound } from '../reading/not-found.tsx';
 import { ScreenHeader } from '../shell/screen-header.tsx';
 import type { EditTarget } from './edit-target.ts';
@@ -37,16 +36,11 @@ export function EditScreen({ target, fresh }: EditScreenProps) {
         {opened.kind === 'opening' ? (
           <Skeleton lines={9} />
         ) : (
-          <EmptyState
+          <LoadFailure
             title="Couldn't open this page for editing."
-            actions={
-              <Button look="primary" onClick={opened.retry}>
-                Retry
-              </Button>
-            }
-          >
-            Can't reach the wiki. Check that this device is on the tailnet.
-          </EmptyState>
+            error={opened.error}
+            onRetry={opened.retry}
+          />
         )}
       </main>
     </>

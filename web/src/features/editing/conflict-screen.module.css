@@ -40,6 +40,7 @@
 }
 
 .result {
+  margin-top: 12px;
   height: min(480px, 60dvh);
   overflow: hidden;
   border: 1px solid var(--control-border);

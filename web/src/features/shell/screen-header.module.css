@@ -31,13 +31,13 @@
 
 .crumbs li {
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 2 auto;
   min-width: 24px;
   color: var(--muted);
 }
 
 .crumbs li:last-child {
-  flex-shrink: 0.5;
+  flex-shrink: 1;
   color: var(--text);
 }
 
@@ -50,6 +50,7 @@
 
 .crumbs a,
 .crumbs span {
+  min-width: 0;
   padding: 4px 2px;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -5,6 +5,7 @@ import { Button } from '#ui/button.tsx';
 import { EmptyState } from '#ui/empty-state.tsx';
 import { Notice } from '#ui/notice.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
+import { isUnreachable } from '../../lib/api.ts';
 import type { ReadablePage } from '../../lib/queries.ts';
 import { useReadablePage, useTree } from '../../lib/queries.ts';
 import { scrollToSection } from '../../lib/scroll-to-section.ts';
@@ -22,6 +23,7 @@ import { ScreenHeader } from '../shell/screen-header.tsx';
 import { useSingleKeys } from '../shell/use-single-keys.ts';
 import { ContentsButton, ContentsList } from './contents-list.tsx';
 import { EditButton } from './edit-button.tsx';
+import { LoadFailure } from './load-failure.tsx';
 import { NotFound } from './not-found.tsx';
 import { PageMenu } from './page-menu.tsx';
 import styles from './read-screen.module.css';
@@ -74,7 +76,8 @@ export function ReadScreen({ path, hash, history, version }: ReadScreenProps) {
                 tone="warning"
                 actions={<Button onClick={() => void refetch()}>Retry</Button>}
               >
-                Can't reach the wiki. This is the copy from your last visit.
+                {isUnreachable(error) ? "Can't reach the wiki." : error.message} This is the copy
+                from your last visit.
               </Notice>
             </div>
           )}
@@ -101,12 +104,11 @@ export function ReadScreen({ path, hash, history, version }: ReadScreenProps) {
           {page === undefined && error === null && <PageSkeleton />}
           {page === undefined && error !== null && (
             <div className={styles.article}>
-              <EmptyState
+              <LoadFailure
                 title="Couldn't load this page."
-                actions={<Button onClick={() => void refetch()}>Retry</Button>}
-              >
-                Check that this device is on the tailnet, then try again.
-              </EmptyState>
+                error={error}
+                onRetry={() => void refetch()}
+              />
             </div>
           )}
         </main>
@@ -155,7 +157,10 @@ function Article({ page, draft, hash, historyShown, onEdit }: ArticleProps) {
         </div>
       )}
       <div className={styles.columns}>
-        <article className={styles.article}>
+        <article
+          className={styles.article}
+          data-contents={(showContents && !historyShown) || undefined}
+        >
           <h1 ref={title} tabIndex={-1} className={styles.title}>
             {page.title}
           </h1>

@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod/mini';
 import { draftSchema } from './draft-contract.ts';
-import { notFound, requestErrors, writeErrors } from './errors.ts';
+import { notFound, notUtf8, requestErrors, writeErrors } from './errors.ts';
 
 const pageSchema = z.object({
   path: z.string(),
@@ -30,7 +30,7 @@ export const pageContract = {
     .route({ method: 'GET', path: '/page' })
     .input(pageQuery)
     .output(pageSchema)
-    .errors({ ...requestErrors, ...notFound }),
+    .errors({ ...requestErrors, ...notFound, ...notUtf8 }),
   save: oc
     .route({ method: 'PUT', path: '/page', inputStructure: 'detailed' })
     .input(
@@ -48,6 +48,7 @@ export const pageContract = {
       ...requestErrors,
       ...writeErrors,
       ...notFound,
+      ...notUtf8,
       CONFLICT: { status: 409, data: conflictSchema },
     }),
   create: oc
@@ -75,7 +76,7 @@ export const pageContract = {
       }),
     )
     .output(z.object({ page: pageSchema, linksUpdated: z.int() }))
-    .errors({ ...requestErrors, ...writeErrors, ...notFound }),
+    .errors({ ...requestErrors, ...writeErrors, ...notFound, ...notUtf8 }),
   remove: oc
     .route({ method: 'DELETE', path: '/page', inputStructure: 'detailed' })
     .input(z.object({ query: pageQuery }))

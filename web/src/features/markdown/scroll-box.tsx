@@ -1,8 +1,15 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import styles from './scroll-box.module.css';
 
+type ScrollBoxProps = {
+  label: string;
+  /** Stays in place while the content scrolls. */
+  action?: ReactNode;
+  children: ReactNode;
+};
+
 /** Holds content that may be wider than the page. Keyboard users can scroll it when it is. */
-export function ScrollBox({ label, children }: { label: string; children: ReactNode }) {
+export function ScrollBox({ label, action, children }: ScrollBoxProps) {
   const box = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -16,17 +23,19 @@ export function ScrollBox({ label, children }: { label: string; children: ReactN
     return () => observer.disconnect();
   }, []);
   return (
-    <div
-      ref={box}
-      data-wide
-      className={styles.box}
-      {...(overflows && {
-        tabIndex: 0,
-        role: 'region',
-        'aria-label': `${label}, scrolls sideways`,
-      })}
-    >
-      {children}
+    <div data-wide className={styles.frame}>
+      <div
+        ref={box}
+        className={styles.box}
+        {...(overflows && {
+          tabIndex: 0,
+          role: 'region',
+          'aria-label': `${label}, scrolls sideways`,
+        })}
+      >
+        {children}
+      </div>
+      {action}
     </div>
   );
 }

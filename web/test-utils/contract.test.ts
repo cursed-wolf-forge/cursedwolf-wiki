@@ -24,6 +24,20 @@ test('reads: me, tree, page, search index, history, version and health', async (
   expect(await api.health.get()).toMatchObject({ ok: true, head: tree.head });
 });
 
+test('a file that is not UTF-8 is refused with its own error', async () => {
+  await using wiki = await startWiki({
+    'README.md': toPage('Home', 'Welcome'),
+    'old/README.md': new Uint8Array([0x63, 0x61, 0x66, 0xe9]),
+  });
+  const { api } = wiki;
+
+  const refused = { defined: true, code: 'NOT_UTF8', status: 422 };
+  await expect(api.page.get({ path: 'old' })).rejects.toMatchObject(refused);
+  const { versions } = await api.history.list({ path: 'old' });
+  const sha = versions[0]?.sha ?? '';
+  await expect(api.history.version({ path: 'old', sha })).rejects.toMatchObject(refused);
+});
+
 test('a page is created, saved, moved and removed', async () => {
   await using wiki = await startWiki({
     'README.md': toPage('Home', 'Welcome'),

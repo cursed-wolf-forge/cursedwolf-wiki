@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod/mini';
-import { notFound, requestErrors, writeErrors } from './errors.ts';
+import { notFound, notUtf8, requestErrors, writeErrors } from './errors.ts';
 
 const treePageSchema = z.object({
   path: z.string(),
@@ -61,7 +61,7 @@ export const historyContract = {
     .route({ method: 'GET', path: '/version' })
     .input(z.object({ path: z.string(), sha: z.string() }))
     .output(z.object({ markdown: z.string(), sha: z.string(), at: z.string(), by: z.string() }))
-    .errors({ ...requestErrors, ...notFound }),
+    .errors({ ...requestErrors, ...notFound, ...notUtf8 }),
 };
 
 export const fileContract = {

@@ -157,6 +157,65 @@ describe('saving', () => {
     expect(await wiki.session.save()).toBe(true);
   });
 
+  test('a failed save says where the draft is, and clears once the wiki answers', async () => {
+    const wiki = openSession('one');
+    wiki.session.edit('two');
+    wiki.offline = true;
+    wiki.nextReply = { ok: false, reason: 'unreachable', message: '' };
+    await wiki.session.save();
+    expect(wiki.session.getState()).toMatchObject({ draft: 'device', save: { kind: 'failed' } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(wiki.session.getState().save.kind).toBe('failed');
+    wiki.offline = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(wiki.session.getState()).toMatchObject({ draft: 'server', save: { kind: 'idle' } });
+  });
+
+  test('a failed save clears even when the draft was already on the server', async () => {
+    const wiki = openSession('one');
+    wiki.session.edit('two');
+    await vi.advanceTimersByTimeAsync(3000);
+    wiki.nextReply = { ok: false, reason: 'unreachable', message: '' };
+    await wiki.session.save();
+    expect(wiki.session.getState()).toMatchObject({ draft: 'server', save: { kind: 'failed' } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(wiki.session.getState().save.kind).toBe('idle');
+  });
+
+  test('front matter the server adds does not reload the editor or lose typed text', async () => {
+    const wiki = openSession('', { kind: 'new', draftId: 'd1', parent: '' });
+    wiki.session.edit('---\ntitle: A\n---\n\nOne\n');
+    wiki.nextReply = {
+      ok: true,
+      page: toPage('---\ntitle: A\norder: 2\n---\n\nOne\n'),
+      merged: false,
+    };
+    const reply = wiki.holdNextSave();
+    const saved = wiki.session.save();
+    await vi.advanceTimersByTimeAsync(0);
+    wiki.session.edit('---\ntitle: A\n---\n\nOne two\n');
+    reply();
+    await saved;
+    expect(wiki.session.getState()).toMatchObject({
+      markdown: '---\ntitle: A\norder: 2\n---\n\nOne two\n',
+      dirty: true,
+      revision: 0,
+    });
+  });
+
+  test('a file renamed by the server is taken over without a notice about a merge', async () => {
+    const wiki = openSession('one');
+    wiki.session.edit('![](_files/a.png)');
+    wiki.nextReply = { ok: true, page: toPage('![](_files/a-2.png)'), merged: true };
+    await wiki.session.save();
+    expect(wiki.session.getState()).toMatchObject({
+      markdown: '![](_files/a-2.png)',
+      dirty: false,
+      revision: 1,
+      save: { kind: 'saved', merged: false },
+    });
+  });
+
   test('waits for uploads and never runs twice at once', async () => {
     const wiki = openSession('one');
     wiki.session.edit('two');

@@ -1,7 +1,7 @@
 import type { Ctx } from '@milkdown/kit/ctx';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { editorViewCtx } from '@milkdown/kit/core';
-import { Plugin } from '@milkdown/kit/prose/state';
+import { Plugin, Selection } from '@milkdown/kit/prose/state';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { VisualEditorProps } from './visual-editor-props.ts';
 import { createAlertView } from './alert-view.tsx';
@@ -11,11 +11,13 @@ import { createWikiEditor } from './create-wiki-editor.ts';
 import { createDetailsView } from './details-view.ts';
 import { createEditingKeys } from './editing-keys.ts';
 import { createHtmlBlockView } from './html-block-view.ts';
+import { createImageOptionsPlugin } from './image-options-plugin.ts';
 import { createImageUploads } from './image-uploads.tsx';
 import { createImageView } from './image-view.ts';
 import { createLinkEditorPlugin } from './link-editor-plugin.ts';
 import { Portals } from './portals.ts';
 import { createSlashMenuPlugin } from './slash-menu-plugin.ts';
+import { findBlockIndex, scrollToBlock } from './visual-place.ts';
 import { writeMarkdown } from './write-markdown.ts';
 import { required } from './required.ts';
 
@@ -104,6 +106,7 @@ export function useWikiEditor(
       plugins: [
         () => createSlashMenuPlugin(blockTypes, chooseFromSlashMenu),
         () => createLinkEditorPlugin(),
+        () => createImageOptionsPlugin(),
         (pluginCtx) => createEditingKeys(pluginCtx, () => latest.current.options.focusToolbar()),
         () => uploads.plugin,
         () =>
@@ -138,7 +141,11 @@ export function useWikiEditor(
           chooseFromSlashMenu,
           addImages: (files) => uploads.add(view, files, view.state.selection.$to),
         });
+        const start = latest.current.props.start?.() ?? { line: 1, top: null };
+        const block = start.line > 1 ? findBlockIndex(source, start.line) : 0;
+        putCursorIn(view, block);
         if (autoFocus) view.focus();
+        if (block > 0) scrollToBlock(view.dom, block, start.top);
       },
       (error: unknown) => {
         if (!unmounted) setFailure(error);
@@ -157,4 +164,14 @@ export function useWikiEditor(
   }, [host, portals]);
 
   return { editor, portals };
+}
+
+/** Puts the cursor in the text of a block or after it, never on an image. */
+function putCursorIn(view: EditorView, block: number): void {
+  const { doc } = view.state;
+  let pos = 0;
+  for (let index = 0; index < Math.min(block, doc.childCount); index++)
+    pos += doc.child(index).nodeSize;
+  const selection = Selection.findFrom(doc.resolve(pos), 1, true);
+  if (selection) view.dispatch(view.state.tr.setSelection(selection));
 }

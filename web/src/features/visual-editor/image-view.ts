@@ -1,6 +1,6 @@
 import type { NodeViewConstructor } from '@milkdown/kit/prose/view';
-import { NodeSelection } from '@milkdown/kit/prose/state';
 import { classNames } from '#ui/class-names.ts';
+import { openImageOptions } from './image-options-plugin.ts';
 import styles from './visual-editor.module.css';
 import { required } from './required.ts';
 
@@ -18,11 +18,9 @@ export function createImageView(resolveUrl: (markdownUrl: string) => string): No
     addAlt.type = 'button';
     addAlt.className = classNames(styles.addAlt);
     addAlt.textContent = 'Add alt text';
-    addAlt.addEventListener('click', () => {
-      view.dispatch(
-        view.state.tr.setSelection(NodeSelection.create(view.state.doc, required(getPos()))),
-      );
-    });
+    addAlt.addEventListener('click', () => openImageOptions(view, required(getPos()), 'writing'));
+    image.addEventListener('click', () => openImageOptions(view, required(getPos()), 'open'));
+    missing.addEventListener('click', () => openImageOptions(view, required(getPos()), 'open'));
 
     const draw = () => {
       const { src, alt } = node.attrs;

@@ -7,8 +7,6 @@
 .bar {
   flex: none;
   width: 100%;
-  max-width: calc(720px + 2 * var(--page-padding));
-  margin: 0 auto;
   padding: 0 var(--page-padding);
 }
 

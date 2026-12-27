@@ -1,3 +1,4 @@
+import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import {
   Bold,
@@ -18,8 +19,10 @@ import {
   Minus,
   Pilcrow,
   Quote,
+  Redo2,
   Strikethrough,
   Table,
+  Undo2,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { IconButton } from '#ui/button.tsx';
@@ -42,15 +45,23 @@ type RawToolbarProps = {
   view: () => EditorView | null;
   /** The heading level of the line the cursor is on, or 0 for text. */
   level: number;
+  canUndo: boolean;
+  canRedo: boolean;
   onLink: () => void;
   onImages: (files: File[]) => void;
 };
 
-export function RawToolbar({ view, level, onLink, onImages }: RawToolbarProps) {
+export function RawToolbar({ view, level, canUndo, canRedo, onLink, onImages }: RawToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
   const apply = (format: Format) => () => {
     const editor = view();
     if (editor !== null) applyFormat(editor, format);
+  };
+  const run = (command: typeof undo) => () => {
+    const editor = view();
+    if (editor === null) return;
+    command(editor);
+    editor.focus();
   };
   const wrap = (marker: string) => apply({ kind: 'wrap', marker });
   const list = (prefix: string) => apply({ kind: 'prefix', prefix, pattern: LIST });
@@ -63,6 +74,19 @@ export function RawToolbar({ view, level, onLink, onImages }: RawToolbarProps) {
 
   return (
     <Toolbar label="Formatting" onEscape={() => view()?.focus()}>
+      <ToolbarButton
+        label="Undo"
+        Icon={Undo2}
+        unavailable={canUndo ? null : 'Nothing to undo.'}
+        onClick={run(undo)}
+      />
+      <ToolbarButton
+        label="Redo"
+        Icon={Redo2}
+        unavailable={canRedo ? null : 'Nothing to redo.'}
+        onClick={run(redo)}
+      />
+      <ToolbarSeparator />
       <Menu
         label="Text style"
         trigger={(props) => (

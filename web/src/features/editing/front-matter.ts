@@ -33,6 +33,22 @@ export function setTitle(markdown: string, title: string): string {
   return `${frontMatter.slice(0, start)}title: ${value}\n${frontMatter.slice(start)}${body}`;
 }
 
+/** Puts another body under this file's front matter. */
+export function setBody(markdown: string, body: string): string {
+  const { frontMatter } = splitFrontMatter(markdown);
+  const isOpen = frontMatter !== '' && !frontMatter.endsWith('\n') && body !== '';
+  return frontMatter + (isOpen ? '\n\n' : '') + body;
+}
+
+/** Takes the title and body of another text, and keeps the rest of this file's front matter. */
+export function setText(markdown: string, text: string): string {
+  const title = readTitle(text);
+  const own = readTitle(markdown);
+  if (title === null || own === null) return text;
+  const next = setBody(markdown, splitFrontMatter(text).body);
+  return title === own ? next : setTitle(next, title);
+}
+
 function parseFrontMatter(markdown: string) {
   const { frontMatter } = splitFrontMatter(markdown);
   const start = frontMatter.indexOf('\n') + 1;

@@ -28,7 +28,7 @@ const theme = EditorView.theme({
     fontVariantLigatures: 'none',
   },
   '.cm-content': { padding: '16px 0 40vh', caretColor: 'var(--text)' },
-  '.cm-line': { padding: '0 24px' },
+  '.cm-line': { padding: '0 var(--page-padding)' },
   '.cm-cursor': { borderLeftColor: 'var(--text)', borderLeftWidth: '2px' },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground':
     { background: 'color-mix(in srgb, var(--accent) 26%, transparent)' },

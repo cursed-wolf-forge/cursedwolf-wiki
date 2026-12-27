@@ -67,8 +67,9 @@ export function LinkDialog({ searchPages, text, onLink, onClose }: LinkDialogPro
           <ul aria-label="Pages" className={styles.pages}>
             {pages.map((page) => (
               <li key={page.markdownPath}>
-                <button type="button" title={page.markdownPath} onClick={() => toPage(page)}>
-                  {page.title}
+                <button type="button" onClick={() => toPage(page)}>
+                  <span>{page.title}</span>
+                  {page.section !== '' && <small>{page.section}</small>}
                 </button>
               </li>
             ))}

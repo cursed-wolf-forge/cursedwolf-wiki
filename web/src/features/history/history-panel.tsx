@@ -6,7 +6,7 @@ import { Button, IconButton } from '#ui/button.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
 import type { Version } from '../../contract/contract.ts';
 import { orpc } from '../../lib/api.ts';
-import { toFullTime } from '../../lib/format-time.ts';
+import { toClockTime, toFullTime } from '../../lib/format-time.ts';
 import styles from './history-panel.module.css';
 
 type HistoryPanelProps = { path: string; version: string | undefined };
@@ -63,11 +63,7 @@ export function HistoryPanel({ path, version }: HistoryPanelProps) {
                   >
                     <span className={styles.message}>{message}</span>
                     <span className={styles.by}>
-                      {new Date(at).toLocaleTimeString(undefined, {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}{' '}
-                      by {by}
+                      {toClockTime(at)} by {by}
                       {sha === data?.versions[0]?.sha && ' (current)'}
                     </span>
                   </Link>

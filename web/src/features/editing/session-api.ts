@@ -88,8 +88,6 @@ function toFailure(error: Error): { ok: false } & SaveFailure {
   if (isUnreachable(error)) return { ok: false, reason: 'unreachable', message: '' };
   const code = error instanceof ORPCError && error.defined ? error.code : null;
   switch (code) {
-    case 'PUSH_FAILED':
-      return { ok: false, reason: 'rejected', message: 'The wiki could not reach GitHub.' };
     case 'PAYLOAD_TOO_LARGE':
       return { ok: false, reason: 'rejected', message: 'The page is longer than 5 MB.' };
     case 'NOT_FOUND':

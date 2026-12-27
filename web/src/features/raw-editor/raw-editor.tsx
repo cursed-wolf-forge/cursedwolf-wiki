@@ -1,4 +1,5 @@
-import { EditorSelection, Prec } from '@codemirror/state';
+import { redoDepth, undoDepth } from '@codemirror/commands';
+import { EditorSelection, type EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { type CSSProperties, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import * as z from 'zod/mini';
@@ -15,7 +16,7 @@ import { LinkDialog } from './link-dialog.tsx';
 import { toMarkdownSetup } from './markdown-setup.ts';
 import styles from './raw-editor.module.css';
 import { RawToolbar } from './raw-toolbar.tsx';
-import { linkScrolling, readEditorLine } from './scroll-sync.ts';
+import { linkScrolling, readTopLine } from './scroll-sync.ts';
 import { SplitHandle } from './split-handle.tsx';
 
 const PREVIEW_DELAY = 150;
@@ -42,7 +43,7 @@ export function RawEditor(props: RawEditorProps) {
   const [previewed, setPreviewed] = useState(source);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [split, setSplit] = useStored('raw-split', z.number(), 50);
-  const [level, setLevel] = useState(0);
+  const [tools, setTools] = useState({ level: 0, canUndo: false, canRedo: false });
   const [linking, setLinking] = useState<string | null>(null);
   const phone = usePhone();
   const change = useEffectEvent(onChange);
@@ -82,7 +83,7 @@ export function RawEditor(props: RawEditorProps) {
         ),
         toMarkdownSetup('Page content as Markdown'),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged || update.selectionSet) setLevel(readLevel(update.view));
+          if (update.docChanged || update.selectionSet) setTools(readTools(update.state));
           if (!update.docChanged) return;
           const markdown = update.state.doc.toString();
           change(markdown);
@@ -100,10 +101,10 @@ export function RawEditor(props: RawEditorProps) {
       selection: EditorSelection.cursor(line.from),
       effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 16 }),
     });
-    setLevel(readLevel(view));
+    setTools(readTools(view.state));
     if (autoFocus) view.focus();
     const unlink = linkScrolling(view, preview.current);
-    const onScroll = () => reportTopLine(Math.floor(readEditorLine(view)));
+    const onScroll = () => reportTopLine(readTopLine(view));
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       clearTimeout(timer);
@@ -133,7 +134,7 @@ export function RawEditor(props: RawEditorProps) {
         {(!phone || tab === 'write') && (
           <RawToolbar
             view={() => editor.current?.view ?? null}
-            level={level}
+            {...tools}
             onLink={startLink}
             onImages={(files) => editor.current?.addImages(files)}
           />
@@ -191,7 +192,12 @@ function focusToolbar(root: HTMLElement | null): boolean {
   return true;
 }
 
-function readLevel({ state }: EditorView): number {
+/** What the toolbar shows for the cursor's place. */
+function readTools(state: EditorState) {
   const line = state.doc.lineAt(state.selection.main.head);
-  return /^(#{1,6}) /.exec(line.text)?.[1]?.length ?? 0;
+  return {
+    level: /^(#{1,6}) /.exec(line.text)?.[1]?.length ?? 0,
+    canUndo: undoDepth(state) > 0,
+    canRedo: redoDepth(state) > 0,
+  };
 }

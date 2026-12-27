@@ -1,9 +1,9 @@
 .contents {
   position: sticky;
   top: calc(var(--header) + 32px);
-  flex: none;
-  align-self: flex-start;
-  width: 224px;
+  align-self: start;
+  justify-self: end;
+  width: min(224px, (100cqi - 720px) / 2 - 24px);
   max-height: calc(100dvh - var(--header) - 64px);
   padding: 4px 16px 4px 0;
   overflow-y: auto;
@@ -64,7 +64,7 @@
   padding-left: 16px;
 }
 
-@media (max-width: 1279px) {
+@container (max-width: 1119px) {
   .contents {
     display: none;
   }

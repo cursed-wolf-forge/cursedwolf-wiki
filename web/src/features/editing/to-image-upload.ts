@@ -32,7 +32,9 @@ async function upload(
 
 async function shrink(file: File): Promise<Blob> {
   if (!RESIZABLE.has(file.type)) return file;
-  const image = await createImageBitmap(file);
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Error('It is damaged, or not an image this browser can open.');
+  });
   if (image.width <= MAX_WIDTH) return file;
   const canvas = document.createElement('canvas');
   canvas.width = MAX_WIDTH;

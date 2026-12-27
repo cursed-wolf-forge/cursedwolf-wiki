@@ -5,6 +5,7 @@ import { classNames } from '#ui/class-names.ts';
 import type { VisualEditorProps } from './visual-editor-props.ts';
 import readStyles from '../markdown/markdown-view.module.css';
 import { ImageOptions } from './image-options.tsx';
+import { readImageOptions } from './image-options-plugin.ts';
 import { LinkPopover } from './link-popover.tsx';
 import { getSlashMenu } from './slash-menu-plugin.ts';
 import { SlashMenu } from './slash-menu.tsx';
@@ -36,6 +37,8 @@ export function VisualEditor(props: VisualEditorProps) {
   const selection = editor?.view.state.selection;
   const isImage =
     selection instanceof NodeSelection && selection.node.type.name.startsWith('image');
+  const showsImageOptions =
+    editor !== null && isImage && readImageOptions(editor.view.state) !== 'closed';
 
   return (
     <div
@@ -65,7 +68,7 @@ export function VisualEditor(props: VisualEditorProps) {
           toTabUrl={props.toTabUrl}
         />
       )}
-      {editor && isActive && isImage && <ImageOptions view={editor.view} />}
+      {isActive && showsImageOptions && <ImageOptions view={editor.view} />}
       <input
         ref={picker}
         type="file"

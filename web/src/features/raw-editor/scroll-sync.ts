@@ -42,10 +42,16 @@ export function linkScrolling(view: EditorView, preview: HTMLElement): () => voi
 }
 
 /** The line at the top of the editor, with how far it has scrolled past as a fraction. */
-export function readEditorLine(view: EditorView): number {
+function readEditorLine(view: EditorView): number {
   const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
   const passed = (view.scrollDOM.scrollTop - block.top) / Math.max(1, block.height);
   return view.state.doc.lineAt(block.from).number + Math.min(1, Math.max(0, passed));
+}
+
+/** The first line that shows in full, past the gap the editor opens with above it. */
+export function readTopLine(view: EditorView): number {
+  const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop + 17);
+  return view.state.doc.lineAt(block.from).number;
 }
 
 export function toTop(marks: Mark[], line: number): number {

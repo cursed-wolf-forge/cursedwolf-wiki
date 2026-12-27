@@ -118,10 +118,10 @@ function LinkEditor({ view, address, searchPages, onChoose, onClose }: LinkEdito
 
   const typedAddress = parseLinkAddress(text);
   const pages = searchPages(typedAddress === null ? text.trim() : '');
-  const options: Option[] = pages.map(({ title, markdownPath }) => ({
+  const options: Option[] = pages.map(({ title, section, markdownPath }) => ({
     href: markdownPath,
     text: title,
-    detail: markdownPath,
+    detail: section,
     isPage: true,
   }));
   if (typedAddress !== null) {
@@ -214,7 +214,7 @@ function LinkEditor({ view, address, searchPages, onChoose, onClose }: LinkEdito
             {option.isPage ? <FileText size={18} aria-hidden /> : <Globe size={18} aria-hidden />}
             <span className={styles.optionText}>
               <span title={option.text}>{option.text}</span>
-              <small title={option.detail}>{option.detail}</small>
+              {option.detail !== '' && <small title={option.detail}>{option.detail}</small>}
             </span>
           </>
         )}

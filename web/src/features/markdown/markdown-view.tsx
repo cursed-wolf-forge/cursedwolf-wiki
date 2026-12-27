@@ -5,6 +5,7 @@ import * as jsxRuntime from 'react/jsx-runtime';
 import { unified } from 'unified';
 import type { PageLocation } from '../../lib/page-links.ts';
 import { Alert } from './alert.tsx';
+import { CodeBlock } from './code-block.tsx';
 import { HeadingLink } from './heading-link.tsx';
 import { ImageViewer } from './image-viewer.tsx';
 import { MarkdownContext } from './markdown-context.ts';
@@ -71,14 +72,6 @@ function Table(props: ComponentProps<'table'>) {
   return (
     <ScrollBox label="Table">
       <table {...props} />
-    </ScrollBox>
-  );
-}
-
-function CodeBlock(props: ComponentProps<'pre'>) {
-  return (
-    <ScrollBox label="Code">
-      <pre {...props} />
     </ScrollBox>
   );
 }

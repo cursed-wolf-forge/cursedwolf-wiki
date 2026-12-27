@@ -110,7 +110,7 @@
   width: max-content;
   min-width: 100%;
   margin: 0;
-  padding: 14px 16px;
+  padding: 14px 52px 14px 16px;
   font: 14px/22px var(--mono);
 }
 
@@ -123,14 +123,14 @@
 .markdown > [data-wide] {
   --left: max(var(--page-padding), (100cqi - 720px) / 2);
   width: max-content;
-  max-width: max(100%, min(1040px, 100cqi - var(--left) - var(--page-padding)));
+  max-width: max(100%, min(1040px, 100cqi - var(--left) - var(--wide-end, var(--page-padding))));
 }
 
-.markdown > [data-wide]:has(> pre) {
+.markdown > [data-wide]:has(> div > pre) {
   min-width: 100%;
 }
 
-.markdown [data-wide]:has(> pre) {
+.markdown [data-wide]:has(> div > pre) {
   border: 1px solid var(--divider);
   border-radius: var(--radius);
   background: var(--surface);
@@ -146,6 +146,8 @@
 .markdown :is(th, td) {
   min-width: 72px;
   max-width: 480px;
+  /* An empty row keeps the height of one line. */
+  height: 39px;
   padding: 8px 12px;
   border: 1px solid var(--divider);
   text-align: left;

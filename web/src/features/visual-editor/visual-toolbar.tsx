@@ -82,6 +82,19 @@ export function VisualToolbar({ ctx, view, blockTypes }: VisualToolbarProps) {
 
   return (
     <Toolbar label="Formatting" onEscape={() => view.focus()}>
+      <ToolbarButton
+        label="Undo"
+        Icon={Undo2}
+        unavailable={undoDepth(state) > 0 ? null : 'Nothing to undo.'}
+        onClick={run(undo)}
+      />
+      <ToolbarButton
+        label="Redo"
+        Icon={Redo2}
+        unavailable={redoDepth(state) > 0 ? null : 'Nothing to redo.'}
+        onClick={run(redo)}
+      />
+      <ToolbarSeparator />
       <Menu
         label="Text style"
         trigger={(props) => (
@@ -197,17 +210,6 @@ export function VisualToolbar({ ctx, view, blockTypes }: VisualToolbarProps) {
               Move block down
             </MenuItem>
           </>
-        )}
-        {undoDepth(state) + redoDepth(state) > 0 && <MenuSeparator />}
-        {undoDepth(state) > 0 && (
-          <MenuItem icon={<Undo2 size={16} />} onSelect={run(undo)}>
-            Undo
-          </MenuItem>
-        )}
-        {redoDepth(state) > 0 && (
-          <MenuItem icon={<Redo2 size={16} />} onSelect={run(redo)}>
-            Redo
-          </MenuItem>
         )}
       </Menu>
     </Toolbar>

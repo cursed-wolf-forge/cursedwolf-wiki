@@ -10,4 +10,7 @@ export const writeErrors = {
   PUSH_FAILED: { status: 503 },
 } as const;
 
+/** The page's file on GitHub is not text the wiki can read. */
+export const notUtf8 = { NOT_UTF8: { status: 422 } } as const;
+
 export const notFound = { NOT_FOUND: { status: 404 } } as const;

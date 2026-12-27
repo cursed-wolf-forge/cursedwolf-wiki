@@ -3,7 +3,6 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { Button } from '#ui/button.tsx';
-import { EmptyState } from '#ui/empty-state.tsx';
 import { Notice } from '#ui/notice.tsx';
 import { SegmentedControl } from '#ui/segmented-control.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
@@ -12,8 +11,10 @@ import { VisuallyHidden } from '#ui/visually-hidden.tsx';
 import { api, orpc } from '../../lib/api.ts';
 import { toFullTime } from '../../lib/format-time.ts';
 import { pageOptions } from '../../lib/queries.ts';
+import { setText } from '../editing/front-matter.ts';
 import { MarkdownView } from '../markdown/markdown-view.tsx';
 import { useHtmlTree } from '../markdown/use-html-tree.ts';
+import { LoadFailure } from '../reading/load-failure.tsx';
 import { type DiffBlock, diffBlocks } from './diff-blocks.ts';
 import { TextDiff } from './text-diff.tsx';
 import styles from './version-view.module.css';
@@ -36,11 +37,18 @@ export function VersionView({ path, title, version, hasDraft }: VersionViewProps
 
   const restore = useMutation({
     mutationFn: async (markdown: string) => {
-      const { blob } = await queryClient.fetchQuery({ ...pageOptions(path), staleTime: 0 });
+      const { blob, markdown: current } = await queryClient.fetchQuery({
+        ...pageOptions(path),
+        staleTime: 0,
+      });
       const when = entry === undefined ? '' : ` from ${toFullTime(entry.at)}`;
       return api.page.save({
         query: { path },
-        body: { markdown, baseBlob: blob, message: `Restore ${title}${when}` },
+        body: {
+          markdown: setText(current, markdown),
+          baseBlob: blob,
+          message: `Restore ${title}${when}`,
+        },
       });
     },
     onSuccess: async ({ page }) => {
@@ -52,21 +60,17 @@ export function VersionView({ path, title, version, hasDraft }: VersionViewProps
     },
   });
 
-  if (chosen.error !== null || before.error !== null) {
+  const failure = chosen.error ?? before.error;
+  if (failure !== null) {
     return (
       <div className={styles.view}>
-        <EmptyState
+        <LoadFailure
           title="Couldn't load this version."
-          actions={
-            <Button
-              onClick={() => {
-                void chosen.refetch();
-                if (previous !== undefined) void before.refetch();
-              }}
-            >
-              Retry
-            </Button>
-          }
+          error={failure}
+          onRetry={() => {
+            void chosen.refetch();
+            if (previous !== undefined) void before.refetch();
+          }}
         />
       </div>
     );

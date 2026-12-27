@@ -18,13 +18,18 @@ export function toRelativeTime(iso: string, now = Date.now()): string {
 }
 
 export function toFullTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });
+  const day = new Date(iso).toLocaleDateString(undefined, { dateStyle: 'long' });
+  return `${day}, ${toClockTime(iso)}`;
+}
+
+export function toClockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** A clock time today, and a date with a time on any other day. */
 export function toShortTime(iso: string, now = new Date()): string {
   const date = new Date(iso);
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const time = toClockTime(iso);
   if (date.toDateString() === now.toDateString()) return time;
   return `${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
 }

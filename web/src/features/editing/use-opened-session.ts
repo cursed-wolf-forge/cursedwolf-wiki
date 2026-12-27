@@ -9,7 +9,7 @@ import {
 
 type Opened =
   | { kind: 'opening' }
-  | { kind: 'failed'; error: unknown; retry: () => void }
+  | { kind: 'failed'; error: Error; retry: () => void }
   | ({ kind: 'open' } & OpenedSession);
 
 /** Holds one session per page. A new page keeps its session when its first save gives it a path. */
@@ -35,7 +35,7 @@ export function useOpenedSession(target: EditTarget, fresh: { title: string } | 
         void session.session.sendDeviceDraft();
         setOpened({ kind: 'open', ...session });
       },
-      (error: unknown) => {
+      (error: Error) => {
         if (!wanted) return;
         setOpened({ kind: 'failed', error, retry: () => setAttempt((count) => count + 1) });
       },

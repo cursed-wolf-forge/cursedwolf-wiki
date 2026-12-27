@@ -17,7 +17,7 @@ type TestWiki = AsyncDisposable & {
 
 /** Runs the real server on a temporary repository that holds these files. */
 export async function startWiki(
-  files: Record<string, string>,
+  files: Record<string, string | Uint8Array>,
   identity: 'local' | 'tailscale' = 'local',
 ): Promise<TestWiki> {
   const folder = mkdtempSync(join(tmpdir(), 'wiki-'));
@@ -31,7 +31,7 @@ export async function startWiki(
   const env = { ...process.env, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: '1' };
   const git = (cwd: string, ...args: string[]) =>
     execFileSync('git', args, { cwd, env, stdio: 'pipe' });
-  const commit = (changes: Record<string, string>) => {
+  const commit = (changes: Record<string, string | Uint8Array>) => {
     for (const [path, text] of Object.entries(changes)) {
       mkdirSync(dirname(join(outside, path)), { recursive: true });
       writeFileSync(join(outside, path), text);

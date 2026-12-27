@@ -82,13 +82,22 @@
   color: var(--danger);
 }
 
+/* No room beside the text, so the mark goes inside the block. */
+@container (max-width: 780px) {
+  .added,
+  .removed {
+    margin: 0 0 16px;
+    padding-left: 30px;
+  }
+
+  .sign {
+    left: 8px;
+  }
+}
+
 @media (max-width: 767px) {
   .view h1 {
     font-size: 26px;
     line-height: 34px;
-  }
-
-  .sign {
-    left: -20px;
   }
 }

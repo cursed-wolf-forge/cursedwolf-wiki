@@ -1,3 +1,7 @@
+.frame {
+  position: relative;
+}
+
 .box {
   overflow-x: auto;
 }

@@ -26,15 +26,16 @@ import { RawEditor } from '../raw-editor/raw-editor.tsx';
 import { ScreenHeader } from '../shell/screen-header.tsx';
 import { findUnintendedChanges } from '../visual-editor/find-unintended-changes.ts';
 import { findVisualRisks } from '../visual-editor/find-visual-risks.ts';
+import { readVisualPlace } from '../visual-editor/visual-place.ts';
 import { ConflictScreen } from './conflict-screen.tsx';
 import { DiscardDialog } from './discard-dialog.tsx';
 import { EditMenu } from './edit-menu.tsx';
 import { EditNotices } from './edit-notices.tsx';
 import type { EditingSession } from './editing-session.ts';
-import { readTitle, setTitle, splitFrontMatter } from './front-matter.ts';
+import { readTitle, setBody, setTitle, splitFrontMatter } from './front-matter.ts';
 import type { OpenedSession } from './open-editing-session.ts';
 import styles from './page-editor.module.css';
-import { rememberPlace, takePlace } from './reading-place.ts';
+import { type Place, rememberPlace, takePlace } from './reading-place.ts';
 import { ReformatDialog } from './reformat-dialog.tsx';
 import { SaveButton } from './save-button.tsx';
 import { SaveStatus } from './save-status.tsx';
@@ -71,8 +72,9 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
   const [keepOriginals, setKeepOriginals] = useStored('keep-original-images', z.boolean(), false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [asking, setAsking] = useState<'discard' | 'reformat' | null>(null);
-  const [place] = useState(() => takePlace(path));
-  const topLine = useRef(place.line);
+  const [firstPlace] = useState(() => takePlace(path));
+  // Where the text is on screen, in lines of the file. The next editor to open starts there.
+  const place = useRef(firstPlace);
   const content = useRef<HTMLDivElement>(null);
   const editorKey = `${mode}:${revision}`;
   // What the open editor started from, to tell its own rewriting from the person's edits.
@@ -92,8 +94,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
   const resolveUrl = useCallback((url: string) => resolveFileUrl(location, url), [location]);
   const toLinkTab = useCallback((href: string) => toTabUrl(location, href), [location]);
   const editBody = useCallback(
-    (next: string) =>
-      session.edit(splitFrontMatter(session.getState().markdown).frontMatter + next),
+    (next: string) => session.edit(setBody(session.getState().markdown, next)),
     [session],
   );
   const latest = useQuery({ ...pageOptions(isNew ? '' : target.path), enabled: !isNew }).data;
@@ -103,9 +104,20 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
     (online ? null : 'You are offline. Save once you are connected again.') ??
     (dirty ? null : 'Nothing has changed since the last save');
 
+  /** Markdown reports its place as it scrolls. The visual editor is asked before it goes away. */
+  const updatePlace = (): Place => {
+    const editor = content.current?.querySelector('[contenteditable="true"]');
+    if (mode === 'visual' && editor) {
+      const file = splitFrontMatter(session.getState().markdown);
+      const { line, top } = readVisualPlace(editor, file.body);
+      place.current = { line: line === 1 ? 1 : line + countLines(file.frontMatter), top };
+    }
+    return place.current;
+  };
+
   const close = async () => {
     const wasDirty = session.getState().dirty;
-    if (!isNew) rememberPlace(path, topLine.current);
+    if (!isNew) rememberPlace(path, updatePlace());
     const back = isNew ? target.parent : path;
     if (wasDirty) {
       showToast({
@@ -121,7 +133,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
         },
       });
     }
-    await navigate({ to: '/$', params: { _splat: back } });
+    await navigate({ to: '/$', params: { _splat: back }, resetScroll: isNew });
   };
 
   const finishSave = async (then: 'stay' | 'close', saved: boolean) => {
@@ -134,11 +146,14 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
     const shouldClose = then === 'close' && !now.dirty;
     if (shouldClose) showToast({ text: 'Saved', seconds: 3 });
     if (!shouldClose && !isNew) return;
+    if (shouldClose) rememberPlace(now.target.path, place.current);
     await navigate({
       to: '/$',
       params: { _splat: now.target.path },
       search: shouldClose ? {} : { edit: true },
       replace: isNew,
+      // A first save only changes the address, and the page being read finds its own place.
+      resetScroll: false,
     });
   };
 
@@ -158,6 +173,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
       return;
     }
     setAsking(null);
+    updatePlace();
     await finishSave(then, await session.save(note));
   };
 
@@ -166,6 +182,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
       showToast({ text: 'Switch editors once the images have finished uploading.' });
       return;
     }
+    updatePlace();
     setPreferred(next);
     setMode(next);
   };
@@ -188,20 +205,6 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
       window.removeEventListener('online', flush);
     };
   }, [session]);
-  useEffect(() => {
-    const element = content.current;
-    if (mode !== 'visual' || place.progress === 0 || element === null) return;
-    // The visual editor draws in steps, so wait until the page is long enough to scroll.
-    const observer = new ResizeObserver(() => {
-      if (element.querySelector('[contenteditable="true"]') === null) return;
-      observer.disconnect();
-      const length = document.documentElement.scrollHeight - window.innerHeight;
-      window.scrollTo(0, place.progress * length);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-    // oxlint-disable-next-line react/exhaustive-deps -- only for the editor that opens first
-  }, []);
   useEffect(() => {
     document.title = `Editing ${title || 'new page'} · Cursedwolf Wiki`;
   }, [title]);
@@ -288,6 +291,10 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
                 toTabUrl={toLinkTab}
                 searchPages={searchPages}
                 autoFocus={!isNew}
+                start={() => ({
+                  line: place.current.line - countLines(frontMatter),
+                  top: place.current.top,
+                })}
               />
             </Suspense>
           ) : (
@@ -299,9 +306,9 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
               searchPages={searchPages}
               location={location}
               autoFocus={!isNew}
-              startLine={() => topLine.current - countLines(frontMatter)}
+              startLine={() => place.current.line - countLines(frontMatter)}
               onTopLine={(line) => {
-                topLine.current = line + countLines(frontMatter);
+                place.current = { line: line + countLines(frontMatter), top: null };
               }}
             />
           )}
