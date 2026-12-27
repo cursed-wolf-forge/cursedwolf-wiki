@@ -16,7 +16,7 @@ import { SegmentedControl } from '#ui/segmented-control.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
 import { showToast } from '#ui/toast.tsx';
 import { orpc } from '../../lib/api.ts';
-import { type PageLocation, resolveFileUrl } from '../../lib/page-links.ts';
+import { type PageLocation, resolveFileUrl, toTabUrl } from '../../lib/page-links.ts';
 import { pageOptions } from '../../lib/queries.ts';
 import { usePhone } from '../../lib/use-media.ts';
 import { useShortcut } from '../../lib/use-shortcut.ts';
@@ -89,6 +89,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
     [session, keepOriginals],
   );
   const resolveUrl = useCallback((url: string) => resolveFileUrl(location, url), [location]);
+  const toLinkTab = useCallback((href: string) => toTabUrl(location, href), [location]);
   const editBody = useCallback(
     (next: string) =>
       session.edit(splitFrontMatter(session.getState().markdown).frontMatter + next),
@@ -168,9 +169,9 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
     setMode(next);
   };
 
-  useShortcut({ key: 's', mod: true }, () => void runSave('stay'));
-  useShortcut({ key: 'enter', mod: true }, () => void runSave('close'));
-  useShortcut({ key: 'm', mod: true, shift: true }, () =>
+  useShortcut({ key: 's', mod: true, first: true }, () => void runSave('stay'));
+  useShortcut({ key: 'enter', mod: true, first: true }, () => void runSave('close'));
+  useShortcut({ key: 'm', mod: true, shift: true, first: true }, () =>
     switchMode(mode === 'visual' ? 'markdown' : 'visual'),
   );
 
@@ -221,7 +222,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
     <>
       <ScreenHeader
         path={path}
-        title={title || (isNew ? 'New page' : 'Untitled')}
+        title={phone ? '' : title || (isNew ? 'New page' : 'Untitled')}
         {...(isNew && { parent: target.parent })}
       >
         <SaveStatus state={state} online={online} />
@@ -280,6 +281,7 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
                 onChange={editBody}
                 uploadImage={uploadImage}
                 resolveUrl={resolveUrl}
+                toTabUrl={toLinkTab}
                 searchPages={searchPages}
                 autoFocus={!isNew}
               />

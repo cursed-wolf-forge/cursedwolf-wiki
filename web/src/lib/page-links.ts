@@ -31,6 +31,23 @@ export function resolveFileUrl(from: PageLocation, src: string): string {
   return target.kind === 'file' || target.kind === 'external' ? target.url : src;
 }
 
+/** An address for opening a link in its own tab, or null when it leads nowhere a tab can go. */
+export function toTabUrl(from: PageLocation, href: string): string | null {
+  const target = resolveLink(from, href);
+  switch (target.kind) {
+    case 'page':
+      return toPageUrl(target.path) + (target.hash === '' ? '' : `#${target.hash}`);
+    case 'section':
+      return `${toPageUrl(from.path)}#${target.hash}`;
+    case 'file':
+      return target.url;
+    case 'external':
+      return /^(https?:|mailto:)/i.test(target.url) ? target.url : null;
+    default:
+      return target satisfies never;
+  }
+}
+
 /** The relative link from one page to another that works on GitHub too. */
 export function toMarkdownLink(fromPath: string, toPath: string): string {
   const from = toSegments(fromPath);

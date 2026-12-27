@@ -4,9 +4,10 @@ import type { EditingState } from './editing-session.ts';
 type SaveStatusProps = { state: EditingState; online: boolean };
 
 export function SaveStatus({ state, online }: SaveStatusProps) {
+  const status = toStatus(state, online);
   return (
-    <span role="status" className={styles.status}>
-      {toStatus(state, online)}
+    <span role="status" title={status} className={styles.status}>
+      {status}
     </span>
   );
 }

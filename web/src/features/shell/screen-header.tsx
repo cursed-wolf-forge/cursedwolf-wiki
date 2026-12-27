@@ -10,6 +10,7 @@ import { useShell } from './shell-context.ts';
 
 type ScreenHeaderProps = {
   path: string;
+  /** Empty where the page shows its title right below. */
   title: string;
   /** The parent to show for a page that does not exist yet. */
   parent?: string;
@@ -43,9 +44,11 @@ export function ScreenHeader({ path, title, parent, search = false, children }: 
                 </Link>
               </li>
             ))}
-          <li aria-current="page" title={title}>
-            <span>{title}</span>
-          </li>
+          {title !== '' && (
+            <li aria-current="page" title={title}>
+              <span>{title}</span>
+            </li>
+          )}
         </ol>
       </nav>
       <div className={styles.actions}>

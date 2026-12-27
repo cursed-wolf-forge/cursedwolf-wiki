@@ -67,12 +67,18 @@ export function createImageUploads(upload: Upload): {
       const at = find(view, id);
       if (at === null) return;
       const alt = toAltText(file);
+      // Beside a paragraph rather than inside its text, an image stands on its own.
+      const line = view.state.doc.lineAt(at);
+      const alone = line.text.trim() === '';
+      const before = !alone && at === line.to ? '\n\n' : '';
+      const after = !alone && at === line.from ? '\n\n' : '';
+      const textStart = at + before.length + 2;
       const wasThere = view.state.selection.main.empty && view.state.selection.main.head === at;
       view.dispatch({
-        changes: { from: at, insert: `![${alt}](${markdownPath})` },
+        changes: { from: at, insert: `${before}![${alt}](${markdownPath})${after}` },
         effects: removePlaceholder.of(id),
         // Selected, so a description can be typed over it, unless the person has moved on.
-        ...(wasThere && { selection: { anchor: at + 2, head: at + 2 + alt.length } }),
+        ...(wasThere && { selection: { anchor: textStart, head: textStart + alt.length } }),
       });
     } catch (error) {
       show(error instanceof Error ? error.message : 'The upload stopped.');

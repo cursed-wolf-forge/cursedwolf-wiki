@@ -2,7 +2,7 @@ import type { Ctx } from '@milkdown/kit/ctx';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { commandsCtx } from '@milkdown/kit/core';
 import { findLink, removeLinkCommand, setLinkCommand } from '@milkdown/kit/preset/commonmark';
-import { FileText, Globe, Pencil, Unlink, X } from 'lucide-react';
+import { ExternalLink, FileText, Globe, Pencil, Unlink, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { IconButton } from '#ui/button.tsx';
 import { VisuallyHidden } from '#ui/visually-hidden.tsx';
@@ -18,10 +18,11 @@ type LinkPopoverProps = {
   ctx: Ctx;
   view: EditorView;
   searchPages: VisualEditorProps['searchPages'];
+  toTabUrl: VisualEditorProps['toTabUrl'];
 };
 
 /** Shows where the link at the cursor goes, and the box that sets it. */
-export function LinkPopover({ ctx, view, searchPages }: LinkPopoverProps) {
+export function LinkPopover({ ctx, view, searchPages, toTabUrl }: LinkPopoverProps) {
   const { state } = view;
   const link = findLink(state, required(state.schema.marks.link));
   if (isLinkEditorOpen(state)) {
@@ -48,6 +49,7 @@ export function LinkPopover({ ctx, view, searchPages }: LinkPopoverProps) {
       view={view}
       from={link.from}
       href={link.href}
+      tabUrl={toTabUrl(link.href)}
       onRemove={() => {
         ctx.get(commandsCtx).call(removeLinkCommand.key);
         view.focus();
@@ -56,15 +58,33 @@ export function LinkPopover({ ctx, view, searchPages }: LinkPopoverProps) {
   );
 }
 
-type LinkPreviewProps = { view: EditorView; from: number; href: string; onRemove: () => void };
+type LinkPreviewProps = {
+  view: EditorView;
+  from: number;
+  href: string;
+  tabUrl: string | null;
+  onRemove: () => void;
+};
 
-function LinkPreview({ view, from, href, onRemove }: LinkPreviewProps) {
+function LinkPreview({ view, from, href, tabUrl, onRemove }: LinkPreviewProps) {
   const ref = usePopoverPosition(() => view.coordsAtPos(from));
   return (
     <div ref={ref} popover="manual" className={styles.linkPreview}>
       <span className={styles.address} title={href}>
         {href}
       </span>
+      {tabUrl !== null && (
+        <a
+          href={tabUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open link in a new tab"
+          title="Open link in a new tab"
+          className={styles.openLink}
+        >
+          <ExternalLink size={16} aria-hidden />
+        </a>
+      )}
       <IconButton label="Edit link" onClick={() => setLinkEditorOpen(view, true)}>
         <Pencil size={16} aria-hidden />
       </IconButton>

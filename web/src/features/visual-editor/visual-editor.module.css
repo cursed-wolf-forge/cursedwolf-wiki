@@ -524,6 +524,21 @@
   padding-left: 12px;
 }
 
+.openLink {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+.openLink:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .address {
   overflow: hidden;
   text-overflow: ellipsis;

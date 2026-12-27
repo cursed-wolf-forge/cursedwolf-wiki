@@ -70,7 +70,7 @@ export class EditingSession {
       markdown,
       base,
       dirty,
-      draft: dirty ? 'device' : 'none',
+      draft: !dirty ? 'none' : serverDraft?.markdown === markdown ? 'server' : 'device',
       save: { kind: 'idle' },
       uploads: 0,
       revision: 0,

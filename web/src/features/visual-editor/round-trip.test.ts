@@ -48,6 +48,14 @@ test('text in a collapsible section can be edited', async () => {
   expect(await editText(source, 'a bed', ' here')).toBe(source.replace('a bed', 'a bed here'));
 });
 
+test.each(['Salt &amp; pepper', 'Salt & pepper', '<b>Salt</b> &#38; pepper'])(
+  'editing inside a collapsible section leaves its title "%s" as it was',
+  async (title) => {
+    const source = `<details>\n<summary>${title}</summary>\n\nDig a bed.\n\n</details>\n`;
+    expect(await editText(source, 'a bed', ' here')).toBe(source.replace('a bed', 'a bed here'));
+  },
+);
+
 test('the title of a collapsible section can be edited', async () => {
   const source = '<details>\n<summary>Old plan</summary>\n\nDig a bed.\n\n</details>\n';
   expect(await editText(source, 'Old plan', ' B')).toBe(source.replace('Old plan', 'Old plan B'));

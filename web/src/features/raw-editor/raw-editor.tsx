@@ -75,8 +75,6 @@ export function RawEditor(props: RawEditorProps) {
             },
             { key: 'Mod-b', run: (target) => wrap(target, '**') },
             { key: 'Mod-i', run: (target) => wrap(target, '_') },
-            // Left to the page: save, and save and close.
-            { key: 'Mod-Enter', run: () => false },
           ]),
         ),
         toMarkdownSetup('Page content as Markdown'),

@@ -84,6 +84,8 @@
   }
 
   .actions {
-    gap: 4px;
+    flex: 0 1 auto;
+    gap: 8px;
+    min-width: 0;
   }
 }

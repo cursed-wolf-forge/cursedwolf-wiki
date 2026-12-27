@@ -4,12 +4,15 @@ import {
   type KeyboardEvent,
   type ReactNode,
   use,
+  useEffect,
   useId,
   useRef,
   useState,
 } from 'react';
 import { classNames } from './class-names.ts';
 import styles from './menu.module.css';
+
+const ITEMS = '[role^="menuitem"]';
 
 const CloseMenu = createContext<() => void>(() => {});
 
@@ -25,6 +28,9 @@ export function Menu({ label, trigger, children }: MenuProps) {
   const popover = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) popover.current?.querySelector<HTMLElement>(ITEMS)?.focus();
+  }, [open]);
   const close = () => popover.current?.hidePopover();
 
   return (
@@ -46,10 +52,7 @@ export function Menu({ label, trigger, children }: MenuProps) {
           if (event.newState === 'open' && button.current !== null)
             place(event.currentTarget, button.current);
         }}
-        onToggle={(event) => {
-          setOpen(event.newState === 'open');
-          if (event.newState === 'open') focusItem(event.currentTarget, 0);
-        }}
+        onToggle={(event) => setOpen(event.newState === 'open')}
         onKeyDown={moveFocus}
       >
         {open && <CloseMenu value={close}>{children}</CloseMenu>}
@@ -111,13 +114,8 @@ function place(menu: HTMLElement, button: HTMLElement): void {
   menu.style.setProperty('max-height', `${Math.max(below, box.top) - 16}px`);
 }
 
-function focusItem(menu: HTMLElement, index: number): void {
-  const items = menu.querySelectorAll<HTMLElement>('[role^="menuitem"]');
-  requestAnimationFrame(() => items.item(index)?.focus());
-}
-
 function moveFocus(event: KeyboardEvent<HTMLElement>): void {
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)];
   const current = items.findIndex((item) => item === document.activeElement);
   const next = {
     ArrowDown: (current + 1) % items.length,

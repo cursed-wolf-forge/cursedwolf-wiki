@@ -56,7 +56,12 @@ export function VisualEditor(props: VisualEditorProps) {
         <SlashMenu view={editor.view} menu={slashMenu} onChoose={editor.chooseFromSlashMenu} />
       )}
       {editor && isActive && !slashMenu && !isImage && (
-        <LinkPopover ctx={editor.ctx} view={editor.view} searchPages={props.searchPages} />
+        <LinkPopover
+          ctx={editor.ctx}
+          view={editor.view}
+          searchPages={props.searchPages}
+          toTabUrl={props.toTabUrl}
+        />
       )}
       {editor && isActive && isImage && <ImageOptions view={editor.view} />}
       <input

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { resolveFileUrl, resolveLink, toMarkdownLink } from './page-links.ts';
+import { resolveFileUrl, resolveLink, toMarkdownLink, toTabUrl } from './page-links.ts';
 
 describe('resolveLink', () => {
   test.each([
@@ -56,4 +56,14 @@ test.each([
 ])('the link from %j to %j is %j, and leads back there', (from, to, link) => {
   expect(toMarkdownLink(from, to)).toBe(link);
   expect(resolveLink({ path: from }, link)).toEqual({ kind: 'page', path: to, hash: '' });
+});
+
+test.each([
+  ['../herbs/README.md#mint', '/garden/herbs#mint'],
+  ['#soil', '/garden/beds#soil'],
+  ['_files/plan.pdf', '/files/garden/beds/_files/plan.pdf'],
+  ['https://example.com/a', 'https://example.com/a'],
+  ['javascript:alert(1)', null],
+])('%s opens in a tab as %s', (href, url) => {
+  expect(toTabUrl({ path: 'garden/beds' }, href)).toBe(url);
 });
