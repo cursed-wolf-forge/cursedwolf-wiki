@@ -102,3 +102,10 @@ jobs:
           test "$(docker inspect --format '{{.State.ExitCode}}' start)" = 0
       - if: failure()
         run: docker logs wiki; docker logs start
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"
