@@ -14,7 +14,6 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
-  ChevronDown,
   Code,
   Ellipsis,
   Info,
@@ -24,33 +23,21 @@ import {
   Strikethrough,
   Undo2,
 } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef } from 'react';
 import { IconButton } from '#ui/button.tsx';
-import { classNames } from '#ui/class-names.ts';
 import { Menu, MenuItem, MenuSeparator } from '#ui/menu.tsx';
+import { TextStyleButton, Toolbar, ToolbarButton, ToolbarSeparator } from '#ui/toolbar.tsx';
 import type { BlockType } from './block-types.ts';
 import { setLinkEditorOpen } from './link-editor-plugin.ts';
 import { moveBlock } from './move-block.ts';
-import { useKeyboardInset } from './use-keyboard-inset.ts';
-import styles from './visual-editor.module.css';
 import { required } from './required.ts';
 
-type ToolbarProps = { ctx: Ctx; view: EditorView; blockTypes: BlockType[] };
+type VisualToolbarProps = { ctx: Ctx; view: EditorView; blockTypes: BlockType[] };
 
-/** The fixed toolbar. One Tab stop, with the arrow keys moving between its buttons. */
-export function Toolbar({ ctx, view, blockTypes }: ToolbarProps) {
-  const bar = useRef<HTMLDivElement>(null);
-  const keyboardInset = useKeyboardInset();
+export function VisualToolbar({ ctx, view, blockTypes }: VisualToolbarProps) {
   const { state } = view;
   const format = getGfmFormat(ctx);
   const inTable = isInTable(state);
   const isInCode = format.block === 'code_block';
-
-  useEffect(() => {
-    const buttons = buttonsIn(required(bar.current));
-    if (!buttons.some((button) => button.getAttribute('tabindex') === '0'))
-      buttons.forEach((button, index) => (button.tabIndex = index === 0 ? 0 : -1));
-  });
 
   const run = (command: Command) => () => {
     command(view.state, view.dispatch, view);
@@ -61,37 +48,25 @@ export function Toolbar({ ctx, view, blockTypes }: ToolbarProps) {
     view.focus();
   };
   const byId = (id: string) => required(blockTypes.find((type) => type.id === id));
+  const table = byId('table');
   const image = byId('image');
   const applyBlock = (type: BlockType) => () => {
     type.apply(ctx);
     view.focus();
   };
 
-  const mark = (label: string, Icon: typeof Bold, isOn: boolean, onClick: () => void) => (
-    <IconButton
-      label={label}
-      aria-pressed={isOn}
-      aria-disabled={isInCode || undefined}
-      title={isInCode ? `${label} is not available in a code block` : label}
-      className={classNames(isOn && styles.pressed)}
-      onClick={() => !isInCode && onClick()}
-    >
-      <Icon size={18} aria-hidden />
-    </IconButton>
-  );
-  const block = (id: string, isOn = false) => {
+  const noMarks = isInCode ? 'Not available in a code block.' : null;
+  const noBlocks = inTable ? 'Not available in a table.' : null;
+  const block = (id: string, isOn: boolean) => {
     const type = byId(id);
     return (
-      <IconButton
+      <ToolbarButton
         label={type.label}
-        aria-pressed={isOn}
-        aria-disabled={inTable || undefined}
-        title={inTable ? `${type.label} is not available in a table` : type.label}
-        className={classNames(isOn && styles.pressed)}
-        onClick={() => !inTable && applyBlock(type)()}
-      >
-        <type.Icon size={18} aria-hidden />
-      </IconButton>
+        Icon={type.Icon}
+        pressed={isOn}
+        unavailable={noBlocks}
+        onClick={applyBlock(type)}
+      />
     );
   };
   const blockItem = (id: string, isOn?: boolean) => {
@@ -106,40 +81,16 @@ export function Toolbar({ ctx, view, blockTypes }: ToolbarProps) {
     format.headingLevel === null ? 'Text' : `Heading ${String(format.headingLevel)}`;
 
   return (
-    <div
-      ref={bar}
-      role="toolbar"
-      tabIndex={-1}
-      aria-label="Formatting"
-      className={styles.toolbar}
-      style={{ '--keyboard-inset': `${keyboardInset}px` } as CSSProperties}
-      onMouseDown={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') view.focus();
-        else moveBetweenButtons(event);
-      }}
-      onFocus={(event) => {
-        const buttons = buttonsIn(event.currentTarget);
-        if (!buttons.includes(event.target as unknown as HTMLButtonElement)) return;
-        buttons.forEach(
-          (button) => (button.tabIndex = button === (event.target as unknown) ? 0 : -1),
-        );
-      }}
-    >
+    <Toolbar label="Formatting" onEscape={() => view.focus()}>
       <Menu
         label="Text style"
         trigger={(props) => (
-          <button
-            type="button"
+          <TextStyleButton
             {...props}
-            className={styles.textStyle}
+            current={currentText}
             disabled={inTable || isInCode}
             title={inTable ? 'A table cell can only hold text' : 'Text style'}
-            aria-label={`Text style, ${currentText}`}
-          >
-            {currentText}
-            <ChevronDown size={14} aria-hidden />
-          </button>
+          />
         )}
       >
         {blockItem('text', format.headingLevel === null)}
@@ -147,20 +98,47 @@ export function Toolbar({ ctx, view, blockTypes }: ToolbarProps) {
         {blockItem('heading-3', format.headingLevel === 3)}
         {blockItem('heading-4', format.headingLevel === 4)}
       </Menu>
-      <Separator />
-      {mark('Bold', Bold, format.strong, call(toggleStrongCommand))}
-      {mark('Italic', Italic, format.emphasis, call(toggleEmphasisCommand))}
-      {mark('Inline code', Code, format.inlineCode, call(toggleInlineCodeCommand))}
-      {mark('Link', Link, format.link !== null, () => setLinkEditorOpen(view, true))}
-      <Separator />
+      <ToolbarSeparator />
+      <ToolbarButton
+        label="Bold"
+        Icon={Bold}
+        pressed={format.strong}
+        unavailable={noMarks}
+        onClick={call(toggleStrongCommand)}
+      />
+      <ToolbarButton
+        label="Italic"
+        Icon={Italic}
+        pressed={format.emphasis}
+        unavailable={noMarks}
+        onClick={call(toggleEmphasisCommand)}
+      />
+      <ToolbarButton
+        label="Inline code"
+        Icon={Code}
+        pressed={format.inlineCode}
+        unavailable={noMarks}
+        onClick={call(toggleInlineCodeCommand)}
+      />
+      <ToolbarButton
+        label="Link"
+        Icon={Link}
+        pressed={format.link !== null}
+        unavailable={noMarks}
+        onClick={() => setLinkEditorOpen(view, true)}
+      />
+      <ToolbarSeparator />
       {block('bullet', format.list === 'bullet')}
       {block('ordered', format.list === 'ordered')}
       {block('task', format.list === 'task')}
-      <Separator />
-      {block('table')}
-      <IconButton label={image.label} onClick={() => image.apply(ctx)}>
-        <image.Icon size={18} aria-hidden />
-      </IconButton>
+      <ToolbarSeparator />
+      <ToolbarButton
+        label={table.label}
+        Icon={table.Icon}
+        unavailable={noBlocks}
+        onClick={applyBlock(table)}
+      />
+      <ToolbarButton label={image.label} Icon={image.Icon} onClick={() => image.apply(ctx)} />
       <Menu
         label="Alert"
         trigger={(props) => (
@@ -232,29 +210,6 @@ export function Toolbar({ ctx, view, blockTypes }: ToolbarProps) {
           </MenuItem>
         )}
       </Menu>
-    </div>
+    </Toolbar>
   );
-}
-
-function Separator() {
-  return <hr aria-orientation="vertical" className={styles.separator} />;
-}
-
-function buttonsIn(bar: HTMLElement): HTMLButtonElement[] {
-  return [...bar.querySelectorAll<HTMLButtonElement>(':scope > button')];
-}
-
-function moveBetweenButtons(event: KeyboardEvent<HTMLElement>): void {
-  const buttons = buttonsIn(event.currentTarget).filter((button) => !button.disabled);
-  const current = buttons.indexOf(event.target as HTMLButtonElement);
-  if (current < 0) return;
-  const next = {
-    ArrowRight: (current + 1) % buttons.length,
-    ArrowLeft: (current - 1 + buttons.length) % buttons.length,
-    Home: 0,
-    End: buttons.length - 1,
-  }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  required(buttons[next]).focus();
 }

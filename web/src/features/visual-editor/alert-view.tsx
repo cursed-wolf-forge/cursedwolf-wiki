@@ -6,7 +6,7 @@ import type { AlertKind } from '../markdown/alerts.ts';
 import type { Portals } from './portals.ts';
 import { ALERT_KINDS } from '../markdown/alerts.ts';
 import readStyles from '../markdown/alert.module.css';
-import { ALERT_LOOKS } from './alert-looks.ts';
+import { ALERT_LOOKS } from '../markdown/alert-looks.ts';
 import styles from './visual-editor.module.css';
 import { required } from './required.ts';
 

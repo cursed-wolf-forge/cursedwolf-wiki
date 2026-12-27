@@ -1,9 +1,8 @@
-import { lazy } from 'react';
+import { lazy, useState } from 'react';
 import type { ShellDialog } from './shell-context.ts';
 
-const Palette = lazy(() =>
-  import('../search/palette.tsx').then((module) => ({ default: module.Palette })),
-);
+const importPalette = () => import('../search/palette.tsx');
+const LazyPalette = lazy(() => importPalette().then((module) => ({ default: module.Palette })));
 const ShortcutsDialog = lazy(() =>
   import('./shortcuts-dialog.tsx').then((module) => ({ default: module.ShortcutsDialog })),
 );
@@ -17,9 +16,18 @@ const DeleteDialog = lazy(() =>
   import('../organising/delete-dialog.tsx').then((module) => ({ default: module.DeleteDialog })),
 );
 
+// A lazy component skips its first render even once downloaded, which loses keys typed after Ctrl+K.
+let preloadedPalette: typeof LazyPalette | Awaited<ReturnType<typeof importPalette>>['Palette'] =
+  LazyPalette;
+
+export async function preloadPalette(): Promise<void> {
+  preloadedPalette = (await importPalette()).Palette;
+}
+
 type AppDialogProps = { dialog: ShellDialog; onClose: () => void };
 
 export function AppDialog({ dialog, onClose }: AppDialogProps) {
+  const [Palette] = useState(() => preloadedPalette);
   switch (dialog.kind) {
     case 'palette':
       return <Palette initialQuery={dialog.query} onClose={onClose} />;

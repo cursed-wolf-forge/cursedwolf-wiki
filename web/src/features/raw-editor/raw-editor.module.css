@@ -6,11 +6,14 @@
 
 .bar {
   flex: none;
+  width: 100%;
+  max-width: calc(720px + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 0 var(--page-padding);
 }
 
 .tabs {
-  padding: 8px 16px;
-  border-top: 1px solid var(--divider);
+  padding: 8px 0;
 }
 
 .tabs > div {
@@ -20,6 +23,8 @@
 
 .panes {
   display: flex;
+  margin-top: -1px;
+  border-top: 1px solid var(--divider);
   flex: 1;
   min-height: 0;
 }
@@ -62,10 +67,6 @@
 .panes[data-tab='write'] .preview,
 .panes[data-tab='preview'] .source {
   display: none;
-}
-
-.panes[data-tab] .preview {
-  border-top: 1px solid var(--divider);
 }
 
 @media (max-width: 767px) {

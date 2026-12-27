@@ -8,7 +8,10 @@ test.each<[string, Format, string]>([
   ['[one\ntwo]', { kind: 'prefix', prefix: '- ', pattern: /^- / }, '- [one\n- two]'],
   ['- [one\n- two]', { kind: 'prefix', prefix: '- ', pattern: /^- / }, '[one\ntwo]'],
   ['[one\ntwo]', { kind: 'prefix', prefix: '1. ', pattern: /^\d+\. / }, '1. [one\n2. two]'],
+  ['[]Title', { kind: 'prefix', prefix: '## ', pattern: /^#+ / }, '## []Title'],
   ['### [Title]', { kind: 'prefix', prefix: '## ', pattern: /^#+ / }, '## [Title]'],
+  ['## [Title]', { kind: 'prefix', prefix: '', pattern: /^#+ / }, '[Title]'],
+  ['text[]', { kind: 'block', text: '---', select: '' }, 'text\n\n---\n[]'],
   ['text[]', { kind: 'block', text: '| A |', select: 'A' }, 'text\n\n| [A] |\n'],
 ])('%j becomes %j', (before, format, after) => {
   const from = before.indexOf('[');
@@ -21,5 +24,5 @@ test.each<[string, Format, string]>([
   const { main } = next.selection;
   const text = next.doc.toString();
   const shown = `${text.slice(0, main.from)}[${text.slice(main.from, main.to)}]${text.slice(main.to)}`;
-  expect(shown.replace('[]', '')).toBe(after.replace('[]', ''));
+  expect(shown).toBe(after);
 });

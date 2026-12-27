@@ -67,8 +67,8 @@ export function TreeRow(props: TreeRowProps) {
         >
           <span>{title}</span>
           {drafts.has(path) && (
-            <span className={styles.draft} title="Unsaved changes">
-              <VisuallyHidden>(unsaved changes)</VisuallyHidden>
+            <span className={styles.draft} title="Not saved yet">
+              <VisuallyHidden>(not saved yet)</VisuallyHidden>
             </span>
           )}
         </Link>

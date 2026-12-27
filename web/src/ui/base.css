@@ -2,9 +2,13 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  scrollbar-color: var(--control-border) transparent;
+  scrollbar-width: thin;
 }
 
 html {
+  /* Keeps the page still when its length changes, such as between the two editors. */
+  scrollbar-gutter: stable;
   scroll-padding-top: 64px;
   -webkit-text-size-adjust: 100%;
 }

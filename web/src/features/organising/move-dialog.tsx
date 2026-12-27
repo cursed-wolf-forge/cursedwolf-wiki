@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Button } from '#ui/button.tsx';
 import { Dialog } from '#ui/dialog.tsx';
@@ -72,18 +73,21 @@ export function MoveDialog({ path, onClose }: MoveDialogProps) {
         />
         <div className={styles.position}>
           <label htmlFor={positionId}>Position</label>
-          <select
-            id={positionId}
-            value={order}
-            onChange={(event) => setChosenOrder(Number(event.target.value))}
-          >
-            <option value={0}>First</option>
-            {others.map((page, index) => (
-              <option key={page.path} value={index + 1}>
-                After {page.title}
-              </option>
-            ))}
-          </select>
+          <div className={styles.select}>
+            <select
+              id={positionId}
+              value={order}
+              onChange={(event) => setChosenOrder(Number(event.target.value))}
+            >
+              <option value={0}>First</option>
+              {others.map((page, index) => (
+                <option key={page.path} value={index + 1}>
+                  After {page.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} aria-hidden />
+          </div>
         </div>
         {unchanged && <p className={styles.hint}>The page is already here. Choose a new place.</p>}
         {movePage.error !== null && (

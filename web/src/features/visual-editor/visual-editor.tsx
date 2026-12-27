@@ -9,7 +9,7 @@ import { LinkPopover } from './link-popover.tsx';
 import { getSlashMenu } from './slash-menu-plugin.ts';
 import { SlashMenu } from './slash-menu.tsx';
 import { TableMenus } from './table-menus.tsx';
-import { Toolbar } from './toolbar.tsx';
+import { VisualToolbar } from './visual-toolbar.tsx';
 import { useWikiEditor } from './use-wiki-editor.ts';
 import '@milkdown/kit/prose/view/style/prosemirror.css';
 import styles from './visual-editor.module.css';
@@ -47,7 +47,9 @@ export function VisualEditor(props: VisualEditorProps) {
           setActive(false);
       }}
     >
-      {editor && <Toolbar ctx={editor.ctx} view={editor.view} blockTypes={editor.blockTypes} />}
+      {editor && (
+        <VisualToolbar ctx={editor.ctx} view={editor.view} blockTypes={editor.blockTypes} />
+      )}
       <div ref={frame} className={styles.frame}>
         <div ref={host} />
         {editor && isActive && <TableMenus ctx={editor.ctx} view={editor.view} frame={frame} />}

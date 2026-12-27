@@ -26,7 +26,7 @@ import {
   Table,
 } from 'lucide-react';
 import type { AlertKind } from '../markdown/alerts.ts';
-import { ALERT_LOOKS } from './alert-looks.ts';
+import { ALERT_LOOKS } from '../markdown/alert-looks.ts';
 import { required } from './required.ts';
 
 export type BlockType = {

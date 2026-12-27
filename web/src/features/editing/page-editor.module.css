@@ -29,8 +29,6 @@
 .screen[data-mode='markdown'] .title {
   flex: none;
   width: 100%;
-  max-width: none;
-  padding: 16px 24px 12px;
 }
 
 .screen[data-mode='markdown'] .content {
@@ -39,8 +37,7 @@
 }
 
 @media (max-width: 767px) {
-  .title,
-  .screen[data-mode='markdown'] .title {
+  .title {
     padding: 12px 16px 8px;
   }
 }

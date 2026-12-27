@@ -16,6 +16,7 @@
 }
 
 .card img {
+  flex: none;
   width: 40px;
   height: 32px;
   border-radius: 4px;
@@ -23,6 +24,8 @@
 }
 
 .card button {
+  flex: none;
+  white-space: nowrap;
   min-height: 28px;
   padding: 0 8px;
   border: 1px solid var(--control-border);

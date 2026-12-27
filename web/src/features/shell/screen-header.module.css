@@ -9,6 +9,7 @@
   padding: 0 16px 0 20px;
   border-bottom: 1px solid var(--divider);
   background: var(--background);
+  container-type: inline-size;
 }
 
 .header > button:first-child {
@@ -72,20 +73,22 @@
 
 .actions {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+/* Beside the sidebar on a tablet the edit buttons need the whole bar. The title is right below. */
+@container (max-width: 620px) {
+  .header:has([role='status']) .crumbs ol {
+    display: none;
+  }
 }
 
 @media (max-width: 767px) {
   .header {
     gap: 4px;
     padding: 0 8px 0 12px;
-  }
-
-  .actions {
-    flex: 0 1 auto;
-    gap: 8px;
-    min-width: 0;
   }
 }

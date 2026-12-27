@@ -1,109 +1,155 @@
 import type { EditorView } from '@codemirror/view';
 import {
   Bold,
+  ChevronRight,
   Code,
+  Code2,
+  Ellipsis,
   Heading2,
   Heading3,
-  ImagePlus,
+  Heading4,
+  Image,
+  Info,
   Italic,
-  Link2,
+  Link,
   List,
-  ListChecks,
   ListOrdered,
-  type LucideIcon,
+  ListTodo,
+  Minus,
+  Pilcrow,
   Quote,
+  Strikethrough,
   Table,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { IconButton } from '#ui/button.tsx';
-import { MOD_LABEL } from '../../lib/use-shortcut.ts';
+import { Menu, MenuItem } from '#ui/menu.tsx';
+import { TextStyleButton, Toolbar, ToolbarButton, ToolbarSeparator } from '#ui/toolbar.tsx';
+import { ALERT_LOOKS } from '../markdown/alert-looks.ts';
+import { ALERT_KINDS } from '../markdown/alerts.ts';
 import { applyFormat, type Format } from './format-commands.ts';
-import styles from './raw-toolbar.module.css';
 
 const LIST = /^(?:- \[[ xX]\] |[-*+] |\d+[.)] )/;
 
-const FORMATS: { label: string; Icon: LucideIcon; format: Format; starts?: true }[] = [
-  {
-    label: 'Heading 2',
-    Icon: Heading2,
-    format: { kind: 'prefix', prefix: '## ', pattern: /^#{1,6} / },
-  },
-  {
-    label: 'Heading 3',
-    Icon: Heading3,
-    format: { kind: 'prefix', prefix: '### ', pattern: /^#{1,6} / },
-  },
-  {
-    label: `Bold (${MOD_LABEL}+B)`,
-    Icon: Bold,
-    format: { kind: 'wrap', marker: '**' },
-    starts: true,
-  },
-  { label: `Italic (${MOD_LABEL}+I)`, Icon: Italic, format: { kind: 'wrap', marker: '_' } },
-  { label: 'Code', Icon: Code, format: { kind: 'wrap', marker: '`' } },
-  {
-    label: 'Bullet list',
-    Icon: List,
-    format: { kind: 'prefix', prefix: '- ', pattern: LIST },
-    starts: true,
-  },
-  {
-    label: 'Numbered list',
-    Icon: ListOrdered,
-    format: { kind: 'prefix', prefix: '1. ', pattern: LIST },
-  },
-  {
-    label: 'Task list',
-    Icon: ListChecks,
-    format: { kind: 'prefix', prefix: '- [ ] ', pattern: LIST },
-  },
-  {
-    label: 'Quote',
-    Icon: Quote,
-    format: { kind: 'prefix', prefix: '> ', pattern: /^> ?/ },
-    starts: true,
-  },
-  {
-    label: 'Table',
-    Icon: Table,
-    format: {
-      kind: 'block',
-      text: '| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |',
-      select: 'Column 1',
-    },
-  },
+const TEXT_STYLES = [
+  { level: 0, label: 'Text', Icon: Pilcrow },
+  { level: 2, label: 'Heading 2', Icon: Heading2 },
+  { level: 3, label: 'Heading 3', Icon: Heading3 },
+  { level: 4, label: 'Heading 4', Icon: Heading4 },
 ];
 
 type RawToolbarProps = {
   view: () => EditorView | null;
+  /** The heading level of the line the cursor is on, or 0 for text. */
+  level: number;
   onLink: () => void;
   onImages: (files: File[]) => void;
 };
 
-export function RawToolbar({ view, onLink, onImages }: RawToolbarProps) {
+export function RawToolbar({ view, level, onLink, onImages }: RawToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
+  const apply = (format: Format) => () => {
+    const editor = view();
+    if (editor !== null) applyFormat(editor, format);
+  };
+  const wrap = (marker: string) => apply({ kind: 'wrap', marker });
+  const list = (prefix: string) => apply({ kind: 'prefix', prefix, pattern: LIST });
+  const block = (text: string, select: string) => apply({ kind: 'block', text, select });
+  const setLevel = (next: number) => {
+    const prefix = next === 0 ? '' : `${'#'.repeat(next)} `;
+    if (next !== level) apply({ kind: 'prefix', prefix, pattern: /^#{1,6} / })();
+    else view()?.focus();
+  };
+
   return (
-    <div role="toolbar" aria-label="Formatting" className={styles.toolbar}>
-      {FORMATS.map(({ label, Icon, format, starts }) => (
-        <IconButton
-          key={label}
-          label={label}
-          className={starts && styles.starts}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={() => {
-            const editor = view();
-            if (editor !== null) applyFormat(editor, format);
-          }}
+    <Toolbar label="Formatting" onEscape={() => view()?.focus()}>
+      <Menu
+        label="Text style"
+        trigger={(props) => (
+          <TextStyleButton {...props} current={level === 0 ? 'Text' : `Heading ${level}`} />
+        )}
+      >
+        {TEXT_STYLES.map((style) => (
+          <MenuItem
+            key={style.level}
+            icon={<style.Icon size={16} />}
+            checked={style.level === level}
+            onSelect={() => setLevel(style.level)}
+          >
+            {style.label}
+          </MenuItem>
+        ))}
+      </Menu>
+      <ToolbarSeparator />
+      <ToolbarButton label="Bold" Icon={Bold} onClick={wrap('**')} />
+      <ToolbarButton label="Italic" Icon={Italic} onClick={wrap('_')} />
+      <ToolbarButton label="Inline code" Icon={Code} onClick={wrap('`')} />
+      <ToolbarButton label="Link" Icon={Link} onClick={onLink} />
+      <ToolbarSeparator />
+      <ToolbarButton label="Bullet list" Icon={List} onClick={list('- ')} />
+      <ToolbarButton label="Numbered list" Icon={ListOrdered} onClick={list('1. ')} />
+      <ToolbarButton label="Task list" Icon={ListTodo} onClick={list('- [ ] ')} />
+      <ToolbarSeparator />
+      <ToolbarButton
+        label="Table"
+        Icon={Table}
+        onClick={block(
+          '| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |',
+          'Column 1',
+        )}
+      />
+      <ToolbarButton label="Image" Icon={Image} onClick={() => picker.current?.click()} />
+      <Menu
+        label="Alert"
+        trigger={(props) => (
+          <IconButton {...props} label="Alert">
+            <Info size={18} aria-hidden />
+          </IconButton>
+        )}
+      >
+        {ALERT_KINDS.map((kind) => {
+          const { label, Icon } = ALERT_LOOKS[kind];
+          return (
+            <MenuItem
+              key={kind}
+              icon={<Icon size={16} />}
+              onSelect={block(`> [!${kind.toUpperCase()}]\n> Write here`, 'Write here')}
+            >
+              {label}
+            </MenuItem>
+          );
+        })}
+      </Menu>
+      <Menu
+        label="More"
+        trigger={(props) => (
+          <IconButton {...props} label="More">
+            <Ellipsis size={18} aria-hidden />
+          </IconButton>
+        )}
+      >
+        <MenuItem icon={<Strikethrough size={16} />} onSelect={wrap('~~')}>
+          Strikethrough
+        </MenuItem>
+        <MenuItem icon={<Code2 size={16} />} onSelect={block('```\ncode\n```', 'code')}>
+          Code block
+        </MenuItem>
+        <MenuItem
+          icon={<Quote size={16} />}
+          onSelect={apply({ kind: 'prefix', prefix: '> ', pattern: /^> ?/ })}
         >
-          <Icon size={18} aria-hidden />
-        </IconButton>
-      ))}
-      <IconButton label={`Link (${MOD_LABEL}+K)`} onClick={onLink}>
-        <Link2 size={18} aria-hidden />
-      </IconButton>
-      <IconButton label="Image" onClick={() => picker.current?.click()}>
-        <ImagePlus size={18} aria-hidden />
-      </IconButton>
+          Quote
+        </MenuItem>
+        <MenuItem icon={<Minus size={16} />} onSelect={block('---', '')}>
+          Divider
+        </MenuItem>
+        <MenuItem
+          icon={<ChevronRight size={16} />}
+          onSelect={block('<details>\n<summary>Title</summary>\n\nContent\n\n</details>', 'Title')}
+        >
+          Collapsible section
+        </MenuItem>
+      </Menu>
       <input
         ref={picker}
         type="file"
@@ -116,6 +162,6 @@ export function RawToolbar({ view, onLink, onImages }: RawToolbarProps) {
           event.currentTarget.value = '';
         }}
       />
-    </div>
+    </Toolbar>
   );
 }

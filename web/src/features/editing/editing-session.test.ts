@@ -33,6 +33,14 @@ describe('drafts', () => {
     expect(wiki.serverDraft()).toBe('two');
   });
 
+  test('typed while offline are sent when the page is opened again', async () => {
+    const wiki = openSession('one', { kind: 'page', path: 'a' }, 'two');
+    expect(wiki.session.getState().draft).toBe('device');
+    await wiki.session.sendDeviceDraft();
+    expect(wiki.serverDraft()).toBe('two');
+    expect(wiki.session.getState().draft).toBe('server');
+  });
+
   test('are removed when the text returns to the saved version', async () => {
     const wiki = openSession('one');
     wiki.session.edit('two');
@@ -217,7 +225,7 @@ describe('conflicts', () => {
 });
 
 /** A session over a small wiki that keeps one page and one draft, as the server does. */
-function openSession(text: string, target: EditTarget = { kind: 'page', path: 'a' }) {
+function openSession(text: string, target: EditTarget = { kind: 'page', path: 'a' }, typed = text) {
   const device = new Map<string, LocalDraft>();
   let page = text;
   let serverDraft: string | null = null;
@@ -261,7 +269,7 @@ function openSession(text: string, target: EditTarget = { kind: 'page', path: 'a
   const wiki = {
     session: new EditingSession({
       target,
-      markdown: text,
+      markdown: typed,
       base: { markdown: text, blob: target.kind === 'page' ? `blob:${text}` : null },
       api,
       drafts,

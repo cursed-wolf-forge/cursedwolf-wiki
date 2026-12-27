@@ -137,6 +137,7 @@ class UploadWidget extends WidgetType {
     image.src = URL.createObjectURL(file);
     image.alt = '';
     image.addEventListener('load', () => URL.revokeObjectURL(image.src), { once: true });
+    image.addEventListener('error', () => image.remove(), { once: true });
     const text = document.createElement('span');
     text.setAttribute('role', error === null ? 'status' : 'alert');
     text.textContent =

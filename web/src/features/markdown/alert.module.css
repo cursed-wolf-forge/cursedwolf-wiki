@@ -1,6 +1,7 @@
 .alert {
   --tone: var(--accent);
   --tint: var(--accent-tint);
+  margin: 0 0 16px;
   padding: 12px 16px 12px 14px;
   border-left: 4px solid var(--tone);
   border-radius: 2px var(--radius) var(--radius) 2px;

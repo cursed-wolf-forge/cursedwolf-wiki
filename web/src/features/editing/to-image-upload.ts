@@ -21,7 +21,7 @@ async function upload(
 ): Promise<{ markdownPath: string }> {
   const body = original ?? (await shrink(file));
   if (body.size > MAX_BYTES) {
-    throw new Error(`${file.name} is larger than 20 MB. Choose a smaller file.`);
+    throw new Error('It is larger than 20 MB. Choose a smaller image.');
   }
   const { markdownPath } = await api.file.upload({
     query: { ...toDraftQuery(session.getState().target), name: toFileName(file) },

@@ -20,10 +20,20 @@
   overflow: hidden;
   border: 1px solid var(--control-border);
   border-radius: var(--radius);
-  background: var(--background)
-    linear-gradient(45deg, transparent 50%, currentcolor 50% calc(50% + 1.5px), transparent 0) right
-    16px center / 6px 6px no-repeat;
+  background: var(--background);
   text-overflow: ellipsis;
+}
+
+.select {
+  position: relative;
+}
+
+.select svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  translate: 0 -50%;
+  pointer-events: none;
 }
 
 .hint {

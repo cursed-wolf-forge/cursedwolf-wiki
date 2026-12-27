@@ -15,6 +15,7 @@ import { Button } from '#ui/button.tsx';
 import { SegmentedControl } from '#ui/segmented-control.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
 import { showToast } from '#ui/toast.tsx';
+import { VisuallyHidden } from '#ui/visually-hidden.tsx';
 import { orpc } from '../../lib/api.ts';
 import { type PageLocation, resolveFileUrl, toTabUrl } from '../../lib/page-links.ts';
 import { pageOptions } from '../../lib/queries.ts';
@@ -243,6 +244,9 @@ export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
         />
       </ScreenHeader>
       <main id="content" className={styles.screen} data-mode={mode}>
+        <h1>
+          <VisuallyHidden>Editing {title || (isNew ? 'New page' : 'Untitled')}</VisuallyHidden>
+        </h1>
         <EditNotices
           session={session}
           online={online}

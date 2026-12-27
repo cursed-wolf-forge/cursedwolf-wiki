@@ -166,6 +166,9 @@ export class EditingSession {
 
   returnToEditing = (): void => this.set({ save: { kind: 'idle' } });
 
+  /** Sends a draft that so far is only on this device. Does nothing when the wiki has it. */
+  sendDeviceDraft = (): Promise<void> => this.saveServerDraft();
+
   /** Sends pending drafts now, for when the editor closes or the tab is hidden. */
   flush = async (): Promise<void> => {
     if (!this.state.dirty || this.discarded) return;

@@ -32,6 +32,7 @@ export function useOpenedSession(target: EditTarget, fresh: { title: string } | 
       (session) => {
         if (!wanted) return;
         held.current = session;
+        void session.session.sendDeviceDraft();
         setOpened({ kind: 'open', ...session });
       },
       (error: unknown) => {

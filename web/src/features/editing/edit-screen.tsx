@@ -2,6 +2,7 @@ import { ORPCError } from '@orpc/client';
 import { Button } from '#ui/button.tsx';
 import { EmptyState } from '#ui/empty-state.tsx';
 import { Skeleton } from '#ui/skeleton.tsx';
+import { NotFound } from '../reading/not-found.tsx';
 import { ScreenHeader } from '../shell/screen-header.tsx';
 import type { EditTarget } from './edit-target.ts';
 import styles from './edit-screen.module.css';
@@ -21,6 +22,14 @@ export function EditScreen({ target, fresh }: EditScreenProps) {
       />
     );
   }
+  if (
+    opened.kind === 'failed' &&
+    target.kind === 'page' &&
+    opened.error instanceof ORPCError &&
+    opened.error.code === 'NOT_FOUND'
+  ) {
+    return <NotFound path={target.path} />;
+  }
   return (
     <>
       <ScreenHeader path={target.kind === 'page' ? target.path : ''} title="" />
@@ -36,9 +45,7 @@ export function EditScreen({ target, fresh }: EditScreenProps) {
               </Button>
             }
           >
-            {opened.error instanceof ORPCError && opened.error.code === 'NOT_FOUND'
-              ? 'There is no page at this address. It may have been moved or deleted.'
-              : "Can't reach the wiki. Check that this device is on the tailnet."}
+            Can't reach the wiki. Check that this device is on the tailnet.
           </EmptyState>
         )}
       </main>

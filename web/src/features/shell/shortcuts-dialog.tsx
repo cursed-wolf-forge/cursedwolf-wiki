@@ -11,6 +11,7 @@ const SHORTCUTS = [
   { keys: [MOD_LABEL, 'Enter'], action: 'Save and close' },
   { keys: [MOD_LABEL, 'Shift', 'M'], action: 'Switch between Visual and Markdown' },
   { keys: [MOD_LABEL, '\\'], action: 'Show or hide the sidebar' },
+  { keys: ['Alt', 'F10'], action: 'Go to the formatting buttons' },
   { keys: ['Esc'], action: 'Close a menu or dialog' },
   { keys: ['Esc', 'then Tab'], action: 'Leave the editor with the keyboard' },
   { keys: ['?'], action: 'Show this list' },

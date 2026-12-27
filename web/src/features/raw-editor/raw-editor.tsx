@@ -37,10 +37,12 @@ export function RawEditor(props: RawEditorProps) {
   const { source, onChange, uploadImage, searchPages, location, autoFocus, startLine } = props;
   const host = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const editor = useRef<{ view: EditorView; addImages: (files: File[]) => void } | null>(null);
   const [previewed, setPreviewed] = useState(source);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [split, setSplit] = useStored('raw-split', z.number(), 50);
+  const [level, setLevel] = useState(0);
   const [linking, setLinking] = useState<string | null>(null);
   const phone = usePhone();
   const change = useEffectEvent(onChange);
@@ -75,10 +77,12 @@ export function RawEditor(props: RawEditorProps) {
             },
             { key: 'Mod-b', run: (target) => wrap(target, '**') },
             { key: 'Mod-i', run: (target) => wrap(target, '_') },
+            { key: 'Alt-F10', run: () => focusToolbar(root.current) },
           ]),
         ),
         toMarkdownSetup('Page content as Markdown'),
         EditorView.updateListener.of((update) => {
+          if (update.docChanged || update.selectionSet) setLevel(readLevel(update.view));
           if (!update.docChanged) return;
           const markdown = update.state.doc.toString();
           change(markdown);
@@ -96,6 +100,7 @@ export function RawEditor(props: RawEditorProps) {
       selection: EditorSelection.cursor(line.from),
       effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 16 }),
     });
+    setLevel(readLevel(view));
     if (autoFocus) view.focus();
     const unlink = linkScrolling(view, preview.current);
     const onScroll = () => reportTopLine(Math.floor(readEditorLine(view)));
@@ -110,7 +115,7 @@ export function RawEditor(props: RawEditorProps) {
   }, []);
 
   return (
-    <div className={styles.editor}>
+    <div ref={root} className={styles.editor}>
       <div className={styles.bar}>
         {phone && (
           <div className={styles.tabs}>
@@ -128,6 +133,7 @@ export function RawEditor(props: RawEditorProps) {
         {(!phone || tab === 'write') && (
           <RawToolbar
             view={() => editor.current?.view ?? null}
+            level={level}
             onLink={startLink}
             onImages={(files) => editor.current?.addImages(files)}
           />
@@ -178,4 +184,14 @@ function Preview({ markdown, location }: { markdown: string; location: PageLocat
 function wrap(view: EditorView, marker: string): boolean {
   applyFormat(view, { kind: 'wrap', marker });
   return true;
+}
+
+function focusToolbar(root: HTMLElement | null): boolean {
+  root?.querySelector<HTMLElement>('[role="toolbar"] [tabindex="0"]')?.focus();
+  return true;
+}
+
+function readLevel({ state }: EditorView): number {
+  const line = state.doc.lineAt(state.selection.main.head);
+  return /^(#{1,6}) /.exec(line.text)?.[1]?.length ?? 0;
 }

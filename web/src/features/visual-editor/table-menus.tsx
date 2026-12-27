@@ -51,12 +51,13 @@ export function TableMenus({ ctx, view, frame }: TableMenusProps) {
       const outer = required(frame.current).getBoundingClientRect();
       const bounds = box.getBoundingClientRect();
       const at = cell.getBoundingClientRect();
-      const middle = at.left + at.width / 2;
-      const isShown = middle > bounds.left && middle < bounds.right;
+      // Over the start of the column's text, where the cursor is likely to be.
+      const start = at.left + 26;
+      const isShown = start > bounds.left && start < bounds.right;
       required(row.current).style.transform =
         `translate(${bounds.left - outer.left}px, ${at.top + at.height / 2 - outer.top}px)`;
       required(column.current).style.transform =
-        `translate(${middle - outer.left}px, ${bounds.top - outer.top}px)`;
+        `translate(${start - outer.left}px, ${bounds.top - outer.top}px)`;
       required(column.current).style.visibility = isShown ? 'visible' : 'hidden';
     };
     place();

@@ -7,7 +7,6 @@
   max-height: calc(100dvh - var(--header) - 64px);
   padding: 4px 16px 4px 0;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .contents h2 {

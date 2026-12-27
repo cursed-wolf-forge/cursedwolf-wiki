@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import { loadHtmlSupport } from './features/markdown/use-html-tree.ts';
+import { preloadPalette } from './features/shell/app-dialog.tsx';
 import { queryClient } from './lib/query-client.ts';
 import { router } from './router.tsx';
 
@@ -18,6 +19,5 @@ createRoot(root).render(
 
 setTimeout(() => {
   void loadHtmlSupport();
-  // Ctrl+K then typing must not outrun the download.
-  void import('./features/search/palette.tsx');
+  void preloadPalette();
 }, 1500);
