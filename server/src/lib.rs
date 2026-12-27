@@ -9,4 +9,6 @@ mod routes;
 mod web_app;
 pub mod wiki;
 
+#[cfg(unix)]
+pub use guard::restore_host;
 pub use routes::build_app;

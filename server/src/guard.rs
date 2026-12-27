@@ -14,6 +14,16 @@ pub async fn guard(request: Request, next: Next) -> Response {
     }
 }
 
+// Tailscale Serve calls a socket "localhost" and names the real host here. Only it can reach
+// the socket, so the header can be trusted there and nowhere else.
+#[cfg(unix)]
+pub async fn restore_host(mut request: Request) -> Request {
+    if let Some(host) = request.headers_mut().remove("x-forwarded-host") {
+        request.headers_mut().insert(header::HOST, host);
+    }
+    request
+}
+
 fn find_refusal(method: &Method, headers: &HeaderMap) -> Option<&'static str> {
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let Some(host) = text(header::HOST.as_str()).filter(|host| is_own_host(host)) else {

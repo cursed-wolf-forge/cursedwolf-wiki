@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, path::PathBuf};
+use std::{net::SocketAddr, path::PathBuf, str::FromStr};
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -6,8 +6,34 @@ use anyhow::{Context, Result, bail, ensure};
 pub struct Config {
     pub docs_dir: PathBuf,
     pub docs_remote: Option<String>,
-    pub bind: SocketAddr,
+    pub bind: Bind,
     pub identity: IdentitySource,
+}
+
+#[derive(Debug, Clone)]
+pub enum Bind {
+    Tcp(SocketAddr),
+    #[cfg(unix)]
+    Socket(PathBuf),
+}
+
+impl FromStr for Bind {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        #[cfg(unix)]
+        if let Some(path) = text.strip_prefix("unix:") {
+            return Ok(Self::Socket(path.into()));
+        }
+        let address: SocketAddr = text
+            .parse()
+            .context("WIKI_BIND must be an address and port, such as 127.0.0.1:8080")?;
+        ensure!(
+            address.ip().is_loopback(),
+            "WIKI_BIND must be a loopback address"
+        );
+        Ok(Self::Tcp(address))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,14 +45,9 @@ pub enum IdentitySource {
 impl Config {
     pub fn from_env() -> Result<Self> {
         let docs_dir = read("WIKI_DOCS_DIR")?.unwrap_or_else(|| "../cursedwolf-docs-clone".into());
-        let bind: SocketAddr = read("WIKI_BIND")?
+        let bind = read("WIKI_BIND")?
             .unwrap_or_else(|| "127.0.0.1:8080".into())
-            .parse()
-            .context("WIKI_BIND must be an address and port, such as 127.0.0.1:8080")?;
-        ensure!(
-            bind.ip().is_loopback(),
-            "WIKI_BIND must be a loopback address"
-        );
+            .parse()?;
         let identity = match read("WIKI_IDENTITY")?.as_deref() {
             None | Some("local") => IdentitySource::Local,
             Some("tailscale") => IdentitySource::Tailscale,

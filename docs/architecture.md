@@ -158,10 +158,11 @@ A title change on save renames nothing: slugs change only through a move.
   `Tailscale-User-Login` and `Tailscale-User-Name` headers. A request without
   them gets 401. On a computer (`WIKI_IDENTITY=local`, the default) it is Git's
   `user.name` and `user.email`.
-- Only loopback addresses are bound, but that does not protect those headers:
-  with userspace networking, Tailscale passes a peer's connection to any port on
-  to loopback, where the peer could set them itself. The deploy relies on a
-  tailnet rule that allows only port 443 to the wiki.
+- Deployed, the server listens only on a Unix socket that Tailscale Serve alone
+  can reach. A loopback port would not do: with userspace networking, Tailscale
+  passes a peer's connection to any port on to loopback, where the peer could
+  set those headers itself. Serve calls a socket `localhost`, so there the real
+  host comes from its `X-Forwarded-Host`.
 - Writes need the header `X-Wiki: 1` and, when sent, an `Origin` matching
   `Host`. The `Host` must be loopback or `*.ts.net`.
 - Page HTML is sanitised in the browser. Attachments are served with
@@ -185,5 +186,5 @@ A title change on save renames nothing: slugs change only through a move.
 | --- | --- | --- |
 | `WIKI_DOCS_DIR` | `../cursedwolf-docs-clone` | the server's own clone |
 | `WIKI_DOCS_REMOTE` | required when the clone is missing | clone and push URL |
-| `WIKI_BIND` | `127.0.0.1:8080` | listen address, loopback only; port 0 picks a free one and logs it |
+| `WIKI_BIND` | `127.0.0.1:8080` | a loopback address, where port 0 picks a free one and logs it, or `unix:` and a socket path (not on Windows) |
 | `WIKI_IDENTITY` | `local` | `local` or `tailscale` |

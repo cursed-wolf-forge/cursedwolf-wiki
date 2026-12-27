@@ -12,15 +12,12 @@ COPY server/ server/
 COPY --from=web /src/web/dist web/dist
 RUN cargo build --release --locked -p server
 
-FROM tailscale/tailscale:v1.104.4 AS tailscale
-
+# meal-roulette's image copies /wiki out of this one and brings its own Tailscale.
 FROM debian:bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=tailscale /usr/local/bin/tailscaled /usr/local/bin/tailscale /usr/local/bin/
-COPY --from=server /src/target/release/server /app/server
-COPY deploy/known_hosts /etc/ssh/ssh_known_hosts
-COPY deploy/start.sh /app/start.sh
-RUN chmod +x /app/start.sh
-CMD ["/app/start.sh"]
+COPY --from=server /src/target/release/server /wiki/server
+COPY deploy/known_hosts /wiki/known_hosts
+COPY --chmod=755 deploy/start.sh /wiki/start.sh
+CMD ["/wiki/server"]
