@@ -14,14 +14,25 @@ at `/data` keeps the Tailscale identity and the server's clone of the docs.
 2. In the Tailscale admin console, add `"tag:wiki": ["autogroup:admin"]` to
    `tagOwners`, then create an auth key: reusable, not ephemeral, tagged
    `tag:wiki`. MagicDNS and HTTPS certificates must be on.
-3. Create a key that can write to the docs repository and nothing else:
+3. In the same policy, allow only port 443 to the wiki, and make sure no broader
+   rule (such as the default allow-all) also reaches `tag:wiki`:
+
+   ```json
+   { "action": "accept", "src": ["autogroup:member"], "dst": ["tag:wiki:443"] }
+   ```
+
+   The server trusts Tailscale Serve to say who is asking. Tailscale's userspace
+   networking also forwards other ports to the container's loopback address, so
+   without this rule a device on the tailnet could call port 8080 directly and
+   claim to be someone else.
+4. Create a key that can write to the docs repository and nothing else:
 
    ```bash
    ssh-keygen -t ed25519 -N "" -C cursedwolf-wiki -f docs-key
    gh repo deploy-key add docs-key.pub --repo kirsten-schelling/cursedwolf-docs --title cursedwolf-wiki --allow-write
    ```
 
-4. Create the app, volume and secrets, then delete both key files:
+5. Create the app, volume and secrets, then delete both key files:
 
    ```bash
    fly apps create cursedwolf-wiki
@@ -30,9 +41,9 @@ at `/data` keeps the Tailscale identity and the server's clone of the docs.
    rm docs-key docs-key.pub
    ```
 
-5. Run `fly deploy --ha=false`. One machine only: two would fight over one
+6. Run `fly deploy --ha=false`. One machine only: two would fight over one
    Tailscale identity and both write to the docs.
-6. Check that `fly ips list --app cursedwolf-wiki` is empty, then open
+7. Check that `fly ips list --app cursedwolf-wiki` is empty, then open
    `https://wiki.<tailnet>.ts.net` with Tailscale connected.
 
 If it does not load, read `fly logs --app cursedwolf-wiki`. The first
