@@ -1,4 +1,4 @@
-use std::{path::Path, process::Command};
+use std::{fs::File, path::Path, process::Command};
 
 use axum::{
     Router,
@@ -110,7 +110,14 @@ impl TestWiki {
     }
 
     pub fn stop(self) -> TempDir {
-        self.folder
+        let Self { app, folder, wiki } = self;
+        drop((app, wiki));
+        // A git process another test is starting can hold a copy of the lock for a moment. Unlocking
+        // releases every copy, closing the file does not.
+        let lock = File::open(folder.path().join("clone.lock")).unwrap();
+        lock.lock().unwrap();
+        lock.unlock().unwrap();
+        folder
     }
 
     pub async fn send(&self, request: Request<Body>) -> Reply {
