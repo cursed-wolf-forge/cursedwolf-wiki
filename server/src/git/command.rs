@@ -157,13 +157,11 @@ impl GitCall {
     }
 }
 
-/// Git's own explanation, without credentials from any URL in it.
+/// Git's own explanation on one line, without credentials from any URL in it.
 pub fn stderr_of(output: &Output) -> String {
     let text = String::from_utf8_lossy(&output.stderr);
-    text.trim()
-        .split_inclusive(char::is_whitespace)
-        .map(without_credentials)
-        .collect()
+    let words: Vec<String> = text.split_whitespace().map(without_credentials).collect();
+    words.join(" ")
 }
 
 fn without_credentials(word: &str) -> String {

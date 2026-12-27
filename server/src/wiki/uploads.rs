@@ -21,7 +21,7 @@ use crate::{
     pages::{DraftId, FileName, PagePath},
 };
 
-pub const MAX_UPLOAD: usize = 20 * 1024 * 1024;
+const MAX_UPLOAD: usize = 20 * 1024 * 1024;
 const UNUSED_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 pub struct Attachment {
@@ -255,10 +255,14 @@ async fn receive(body: Body, file: &Path) -> ApiResult<()> {
     while let Some(chunk) = chunks.next().await {
         let chunk = chunk.map_err(|_| ApiError::bad_request("The upload was cut off."))?;
         size += chunk.len();
-        if size > MAX_UPLOAD {
-            return Err(ApiError::too_large("Files can be at most 20 MB."));
+        // A browser reports a lost connection, not the reply, unless its whole
+        // upload is read first.
+        if size <= MAX_UPLOAD {
+            output.write_all(&chunk).await?;
         }
-        output.write_all(&chunk).await?;
+    }
+    if size > MAX_UPLOAD {
+        return Err(ApiError::too_large("Files can be at most 20 MB."));
     }
     if size == 0 {
         return Err(ApiError::bad_request("The file is empty."));

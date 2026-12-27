@@ -24,13 +24,16 @@ pub async fn push_main(git: &Git, commit: &str) -> Result<Push> {
         return Ok(Push::Done);
     }
     let report = String::from_utf8_lossy(&output.stdout);
-    let lost_race = ["[rejected]", "cannot lock ref", "incorrect old value"];
+    let lost_race = [
+        "[rejected]",
+        "cannot lock ref",
+        "incorrect old value",
+        "failed to update ref",
+    ];
     if lost_race.iter().any(|reason| report.contains(reason)) {
         return Ok(Push::Behind);
     }
-    Ok(Push::Failed(format!(
-        "{} {}",
-        report.trim(),
-        stderr_of(&output)
-    )))
+    let reason = report.lines().find(|line| line.starts_with('!'));
+    let reason = reason.unwrap_or_default().replace('\t', " ");
+    Ok(Push::Failed(format!("{reason} {}", stderr_of(&output))))
 }

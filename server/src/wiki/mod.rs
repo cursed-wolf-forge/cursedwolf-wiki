@@ -23,7 +23,7 @@ use tokio::sync::{Mutex, Notify};
 
 pub use attachment_type::AttachmentType;
 pub use draft_key::{DraftKey, DraftTarget};
-pub use uploads::{Attachment, MAX_UPLOAD};
+pub use uploads::Attachment;
 
 use crate::{
     config::Config,
