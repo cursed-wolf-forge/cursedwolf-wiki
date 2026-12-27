@@ -1,0 +1,26 @@
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "macros", "query", "tokio"] }
+futures-util = { version = "0.3", default-features = false }
+jiff = { version = "1", default-features = false, features = ["std"] }
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+rust-embed = { version = "8", features = ["mime-guess"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slug = "0.1"
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["compression-br", "compression-gzip", "fs", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+http-body-util = "0.1"
