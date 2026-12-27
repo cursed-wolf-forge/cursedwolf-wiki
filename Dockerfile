@@ -12,11 +12,12 @@ COPY server/ server/
 COPY --from=web /src/web/dist web/dist
 RUN cargo build --release --locked -p server
 
-# cursedwolf-hub's image copies /wiki out of this one and brings Tailscale.
+# cursedwolf-hub's image takes /wiki out of this one and brings Tailscale.
 FROM debian:bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=server /src/target/release/server /wiki/server
 COPY deploy/known_hosts /wiki/known_hosts
+COPY --chmod=755 deploy/start.sh /wiki/start.sh
 CMD ["/wiki/server"]
