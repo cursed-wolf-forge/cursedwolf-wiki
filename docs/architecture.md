@@ -38,15 +38,21 @@ cooking/birria-tacos/_files/a.png  that page's attachments
 
 ## Saving
 
-- **Save** makes one commit on `main` and pushes it before replying. If the push
-  fails, the local commit is undone and the reply is an error: a success always
-  means GitHub has it.
+- **Save** makes one commit on `main` and pushes it before replying. The
+  local `main` and working tree move only after the push, so a failed save
+  changes nothing: a success always means GitHub has it. Unchanged text makes no
+  commit. CRLF in a request is stored as LF.
 - **Drafts** are separate. The browser keeps each keystroke in IndexedDB, and
   sends the draft to the server after 3 seconds without typing. The server
   writes it to the branch `drafts/<person>/<path with / as __>` as one commit on
   top of the `main` commit the edit began from, replacing the previous one, and
   pushes in the background. Saving or discarding deletes the branch.
-- A draft of a page that does not exist yet uses `drafts/<person>/new__<id>`.
+- `<person>` is the slug of the whole login, such as `kit-example-com`. The home
+  page's draft is `drafts/<person>/_home` and a page that does not exist yet uses
+  `drafts/<person>/_new__<draftId>`. No slug has an underscore, so neither can
+  clash with a page.
+- A draft that equals the saved page is deleted. Moving a page moves everyone's
+  drafts of it. Deleting a page keeps them.
 - **Conflicts**: a save names the blob it started from. If the page has changed,
   the server tries `git merge-file`. A clean merge is saved; an overlap returns
   409 with both versions. Nothing is overwritten silently.
@@ -98,9 +104,19 @@ type Page = {
 type Draft = { markdown: string; baseBlob: string | null; parent: string | null; savedAt: string; pushed: boolean };
 ```
 
+The error codes are `BAD_REQUEST` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403,
+`NOT_FOUND` 404, `METHOD_NOT_SUPPORTED` 405, `CONFLICT` 409, `PAYLOAD_TOO_LARGE`
+413, `INTERNAL_SERVER_ERROR` 500 and `PUSH_FAILED` 503. `PUSH_FAILED` also covers
+a GitHub that cannot be reached. In a conflict, `base` is "" when the server does
+not know the blob the edit began from. `/api/tree` lists parents before children
+and siblings in display order. `draftId` is made by the browser: at most 64
+letters, digits and hyphens.
+
 `markdownPath` is relative to the page, such as `_files/a.png`. An upload is
 committed with the next save of its page, not on its own; until then it is
-served from the server's disk and included in the draft branch.
+served from the server's disk to the person who uploaded it and included in the
+draft branch. Only uploads the Markdown refers to are committed. Discarding a
+draft deletes its uploads; other unused ones go after 30 days.
 
 Images for a page that does not exist yet are uploaded with its `draftId` and
 served from `/files/_drafts/<draftId>/<name>`. Creating the page with that
@@ -126,9 +142,14 @@ A title change on save renames nothing: slugs change only through a move.
   `Host`. The `Host` must be loopback or `*.ts.net`.
 - Page HTML is sanitised in the browser. Attachments are served with
   `nosniff` and a sandboxing `Content-Security-Policy`; types other than
-  images and PDF download.
+  images and PDF download. The type comes from the file's bytes, not its name.
+  A PDF has a policy without `sandbox`, because browsers do not open a
+  sandboxed PDF.
 - Every path from a request is checked against the slug rule before it touches
   disk or Git. Git runs without a shell.
+- The server marks the clone it made and refuses to start on any other
+  repository, because saving resets the working tree. One server uses a clone at
+  a time.
 
 ## Configuration
 
@@ -136,5 +157,5 @@ A title change on save renames nothing: slugs change only through a move.
 | --- | --- | --- |
 | `WIKI_DOCS_DIR` | `../cursedwolf-docs-clone` | the server's own clone |
 | `WIKI_DOCS_REMOTE` | required when the clone is missing | clone and push URL |
-| `WIKI_BIND` | `127.0.0.1:8080` | listen address, loopback only |
+| `WIKI_BIND` | `127.0.0.1:8080` | listen address, loopback only; port 0 picks a free one and logs it |
 | `WIKI_IDENTITY` | `local` | `local` or `tailscale` |
