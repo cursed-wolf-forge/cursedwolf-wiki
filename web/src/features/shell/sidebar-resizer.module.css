@@ -1,0 +1,28 @@
+.resizer {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer::after {
+  position: absolute;
+  inset: 0 3px;
+  background: transparent;
+  content: '';
+  transition: background var(--fast);
+}
+
+.resizer:hover::after,
+.resizer:active::after,
+.resizer:focus-visible::after {
+  background: var(--accent);
+}
+
+.resizer:focus-visible {
+  outline: none;
+}

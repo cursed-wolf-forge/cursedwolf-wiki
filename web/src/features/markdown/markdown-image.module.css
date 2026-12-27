@@ -1,0 +1,27 @@
+.enlarge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+
+.image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.missing {
+  display: inline-block;
+  padding: 8px 12px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 14px;
+}

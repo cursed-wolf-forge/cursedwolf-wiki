@@ -1,0 +1,36 @@
+.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 24px;
+  border: 0;
+  background: transparent;
+  cursor: zoom-out;
+}
+
+.viewer[open] {
+  display: grid;
+  place-items: center;
+}
+
+.viewer::backdrop {
+  background: rgb(10 13 17 / 88%);
+}
+
+.viewer img {
+  max-width: 100%;
+  max-height: calc(100dvh - 48px);
+  border-radius: 4px;
+  background: #ffffff;
+  object-fit: contain;
+}
+
+.close,
+.close:hover:not(:disabled) {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  background: rgb(10 13 17 / 70%);
+  color: #ffffff;
+}

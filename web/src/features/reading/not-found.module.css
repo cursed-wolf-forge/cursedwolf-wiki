@@ -1,0 +1,54 @@
+.screen {
+  max-width: calc(720px + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 48px var(--page-padding);
+}
+
+.screen h1 {
+  margin-bottom: 8px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 34px;
+}
+
+.screen p {
+  font-size: 16px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 36px;
+}
+
+.actions button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.screen h2 {
+  margin-bottom: 4px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.screen ul {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.screen li a {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  color: var(--accent);
+}
+
+.screen li a:hover {
+  background: var(--hover);
+}

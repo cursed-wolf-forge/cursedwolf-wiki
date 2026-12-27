@@ -1,0 +1,16 @@
+.notices {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  width: 100%;
+  max-width: calc(720px + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 16px var(--page-padding) 0;
+}
+
+.view {
+  padding: 6px 12px;
+  color: var(--accent);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}

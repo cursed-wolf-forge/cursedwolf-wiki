@@ -1,0 +1,51 @@
+.diff {
+  overflow: hidden;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  font: 14px/22px var(--mono);
+}
+
+.diff summary {
+  padding: 4px 12px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font: 13px/20px var(--font);
+}
+
+.same,
+.added,
+.removed {
+  position: relative;
+  display: flex;
+  padding: 0 12px 0 0;
+}
+
+.added {
+  background: var(--success-tint);
+}
+
+.removed {
+  background: var(--danger-tint);
+}
+
+.sign {
+  flex: none;
+  width: 28px;
+  text-align: center;
+  user-select: none;
+}
+
+.added .sign {
+  color: var(--success);
+}
+
+.removed .sign {
+  color: var(--danger);
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

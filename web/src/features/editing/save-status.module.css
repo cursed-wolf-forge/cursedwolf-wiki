@@ -1,0 +1,12 @@
+.status {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .status {
+    font-size: 13px;
+  }
+}

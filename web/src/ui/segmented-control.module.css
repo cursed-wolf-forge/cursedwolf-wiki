@@ -1,0 +1,26 @@
+.control {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--pressed);
+}
+
+.control button {
+  min-height: calc(var(--control) - 4px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.control button:hover {
+  color: var(--text);
+}
+
+.control button[aria-pressed='true'] {
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+  color: var(--text);
+}

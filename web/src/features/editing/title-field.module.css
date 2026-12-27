@@ -1,0 +1,46 @@
+.field {
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  field-sizing: content;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 40px;
+}
+
+.title::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.title:focus-visible {
+  box-shadow: 0 2px 0 var(--accent);
+  outline: none;
+}
+
+.title[aria-invalid='true'] {
+  box-shadow: 0 2px 0 var(--danger);
+}
+
+.error {
+  padding-top: 6px;
+  color: var(--danger);
+}
+
+@media (max-width: 767px) {
+  .title {
+    font-size: 26px;
+    line-height: 34px;
+  }
+}

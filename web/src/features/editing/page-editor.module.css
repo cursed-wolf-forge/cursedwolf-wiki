@@ -1,0 +1,46 @@
+.screen {
+  padding-bottom: 120px;
+}
+
+.title {
+  max-width: calc(720px + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 24px var(--page-padding) 12px;
+}
+
+.content {
+  min-width: 0;
+}
+
+.screen[data-mode='visual'] .content {
+  max-width: calc(720px + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 0 var(--page-padding);
+}
+
+/* Markdown fills the window, and each side scrolls on its own. */
+.screen[data-mode='markdown'] {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--header));
+  padding-bottom: 0;
+}
+
+.screen[data-mode='markdown'] .title {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  padding: 16px 24px 12px;
+}
+
+.screen[data-mode='markdown'] .content {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 767px) {
+  .title,
+  .screen[data-mode='markdown'] .title {
+    padding: 12px 16px 8px;
+  }
+}

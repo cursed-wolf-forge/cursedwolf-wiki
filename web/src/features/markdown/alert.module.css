@@ -1,0 +1,43 @@
+.alert {
+  --tone: var(--accent);
+  --tint: var(--accent-tint);
+  padding: 12px 16px 12px 14px;
+  border-left: 4px solid var(--tone);
+  border-radius: 2px var(--radius) var(--radius) 2px;
+  background: var(--tint);
+}
+
+.alert > :last-child {
+  margin-bottom: 0;
+}
+
+.alert .label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  color: var(--tone);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.tip {
+  --tone: var(--success);
+  --tint: var(--success-tint);
+}
+
+.important {
+  --tone: var(--important);
+  --tint: var(--important-tint);
+}
+
+.warning {
+  --tone: var(--warning);
+  --tint: var(--warning-tint);
+}
+
+.caution {
+  --tone: var(--danger);
+  --tint: var(--danger-tint);
+}

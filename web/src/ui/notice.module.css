@@ -1,0 +1,44 @@
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--radius-large);
+}
+
+.info {
+  background: var(--accent-tint);
+}
+
+.warning {
+  background: var(--warning-tint);
+}
+
+.danger {
+  background: var(--danger-tint);
+}
+
+.icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.warning .icon {
+  color: var(--warning);
+}
+
+.danger .icon {
+  color: var(--danger);
+}
+
+.text {
+  flex: 1 1 200px;
+  padding: 6px 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

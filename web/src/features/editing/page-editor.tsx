@@ -1,0 +1,361 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import * as z from 'zod/mini';
+import { Button } from '#ui/button.tsx';
+import { SegmentedControl } from '#ui/segmented-control.tsx';
+import { Skeleton } from '#ui/skeleton.tsx';
+import { showToast } from '#ui/toast.tsx';
+import { orpc } from '../../lib/api.ts';
+import { type PageLocation, resolveFileUrl } from '../../lib/page-links.ts';
+import { pageOptions } from '../../lib/queries.ts';
+import { usePhone } from '../../lib/use-media.ts';
+import { useShortcut } from '../../lib/use-shortcut.ts';
+import { useStored } from '../../lib/use-stored.ts';
+import { RawEditor } from '../raw-editor/raw-editor.tsx';
+import { ScreenHeader } from '../shell/screen-header.tsx';
+import { findUnintendedChanges } from '../visual-editor/find-unintended-changes.ts';
+import { findVisualRisks } from '../visual-editor/find-visual-risks.ts';
+import { ConflictScreen } from './conflict-screen.tsx';
+import { DiscardDialog } from './discard-dialog.tsx';
+import { EditMenu } from './edit-menu.tsx';
+import { EditNotices } from './edit-notices.tsx';
+import type { EditingSession } from './editing-session.ts';
+import { readTitle, setTitle, splitFrontMatter } from './front-matter.ts';
+import type { OpenedSession } from './open-editing-session.ts';
+import styles from './page-editor.module.css';
+import { rememberPlace, takePlace } from './reading-place.ts';
+import { ReformatDialog } from './reformat-dialog.tsx';
+import { SaveButton } from './save-button.tsx';
+import { SaveStatus } from './save-status.tsx';
+import { TitleField } from './title-field.tsx';
+import { toImageUpload } from './to-image-upload.ts';
+import { useOnline } from './use-online.ts';
+import { usePageSearch } from './use-page-search.ts';
+
+const VisualEditor = lazy(() =>
+  import('../visual-editor/visual-editor.tsx').then((module) => ({ default: module.VisualEditor })),
+);
+
+const modeSchema = z.enum(['visual', 'markdown']);
+
+export type EditMode = z.infer<typeof modeSchema>;
+
+type PageEditorProps = Omit<OpenedSession, 'session'> & { session: EditingSession };
+
+export function PageEditor({ session, continuedFrom, other }: PageEditorProps) {
+  const state = useSyncExternalStore(session.subscribe, session.getState);
+  const { target, markdown, dirty, save, uploads, revision } = state;
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const online = useOnline();
+  const phone = usePhone();
+  const { frontMatter, body } = splitFrontMatter(markdown);
+  const title = readTitle(markdown);
+  const isNew = target.kind === 'new';
+  const path = isNew ? toNewPath(target.parent) : target.path;
+
+  const [preferred, setPreferred] = useStored('edit-mode', modeSchema, 'visual');
+  const [risks] = useState(() => findVisualRisks(body));
+  const [mode, setMode] = useState<EditMode>(risks.length > 0 ? 'markdown' : preferred);
+  const [keepOriginals, setKeepOriginals] = useStored('keep-original-images', z.boolean(), false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<'discard' | 'reformat' | null>(null);
+  const [place] = useState(() => takePlace(path));
+  const topLine = useRef(place.line);
+  const content = useRef<HTMLDivElement>(null);
+  const editorKey = `${mode}:${revision}`;
+  // What the open editor started from, to tell its own rewriting from the person's edits.
+  const [opened, setOpened] = useState({ key: editorKey, body });
+  if (opened.key !== editorKey) setOpened({ key: editorKey, body });
+
+  const draftId = isNew ? target.draftId : null;
+  const location: PageLocation = useMemo(
+    () => (draftId === null ? { path } : { path, draftId }),
+    [path, draftId],
+  );
+  const searchPages = usePageSearch(path);
+  const uploadImage = useMemo(
+    () => toImageUpload(session, { keepOriginals }),
+    [session, keepOriginals],
+  );
+  const resolveUrl = useCallback((url: string) => resolveFileUrl(location, url), [location]);
+  const editBody = useCallback(
+    (next: string) =>
+      session.edit(splitFrontMatter(session.getState().markdown).frontMatter + next),
+    [session],
+  );
+  const latest = useQuery({ ...pageOptions(isNew ? '' : target.path), enabled: !isNew }).data;
+
+  const blocked =
+    (uploads > 0 ? 'Waiting for images to upload' : null) ??
+    (online ? null : 'You are offline. Save once you are connected again.') ??
+    (dirty ? null : 'Nothing has changed since the last save');
+
+  const close = async () => {
+    const wasDirty = session.getState().dirty;
+    if (!isNew) rememberPlace(path, topLine.current);
+    const back = isNew ? target.parent : path;
+    if (wasDirty) {
+      showToast({
+        text: "Draft kept. It isn't in the wiki until you save it.",
+        action: {
+          label: 'Continue editing',
+          run: () =>
+            void navigate(
+              isNew
+                ? { to: '/$', params: { _splat: '_new' }, search: { draft: target.draftId } }
+                : { to: '/$', params: { _splat: path }, search: { edit: true } },
+            ),
+        },
+      });
+    }
+    await navigate({ to: '/$', params: { _splat: back } });
+  };
+
+  const finishSave = async (then: 'stay' | 'close', saved: boolean) => {
+    if (!saved) return;
+    void queryClient.invalidateQueries({ queryKey: orpc.tree.key() });
+    void queryClient.invalidateQueries({ queryKey: orpc.draft.key() });
+    void queryClient.invalidateQueries({ queryKey: orpc.history.key() });
+    const now = session.getState();
+    if (now.target.kind !== 'page') return;
+    const shouldClose = then === 'close' && !now.dirty;
+    if (shouldClose) showToast({ text: 'Saved', seconds: 3 });
+    if (!shouldClose && !isNew) return;
+    await navigate({
+      to: '/$',
+      params: { _splat: now.target.path },
+      search: shouldClose ? {} : { edit: true },
+      replace: isNew,
+    });
+  };
+
+  const runSave = async (then: 'stay' | 'close', note?: string) => {
+    if (then === 'close' && !dirty && save.kind !== 'saving') {
+      await close();
+      return;
+    }
+    if (blocked !== null || save.kind === 'saving') return;
+    if (title !== null && title.trim() === '') {
+      setTitleError('Enter a title for the page, then save.');
+      return;
+    }
+    const isRewritten = mode === 'visual' && findUnintendedChanges(opened.body, body).length > 0;
+    if (isRewritten && asking !== 'reformat') {
+      setAsking('reformat');
+      return;
+    }
+    setAsking(null);
+    await finishSave(then, await session.save(note));
+  };
+
+  const switchMode = (next: EditMode) => {
+    if (uploads > 0) {
+      showToast({ text: 'Switch editors once the images have finished uploading.' });
+      return;
+    }
+    setPreferred(next);
+    setMode(next);
+  };
+
+  useShortcut({ key: 's', mod: true }, () => void runSave('stay'));
+  useShortcut({ key: 'enter', mod: true }, () => void runSave('close'));
+  useShortcut({ key: 'm', mod: true, shift: true }, () =>
+    switchMode(mode === 'visual' ? 'markdown' : 'visual'),
+  );
+
+  useEffect(() => {
+    const flush = () => void session.flush();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', flush);
+    };
+  }, [session]);
+  useEffect(() => {
+    const element = content.current;
+    if (mode !== 'visual' || place.progress === 0 || element === null) return;
+    // The visual editor draws in steps, so wait until the page is long enough to scroll.
+    const observer = new ResizeObserver(() => {
+      if (element.querySelector('[contenteditable="true"]') === null) return;
+      observer.disconnect();
+      const length = document.documentElement.scrollHeight - window.innerHeight;
+      window.scrollTo(0, place.progress * length);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+    // oxlint-disable-next-line react/exhaustive-deps -- only for the editor that opens first
+  }, []);
+  useEffect(() => {
+    document.title = `Editing ${title || 'new page'} · Cursedwolf Wiki`;
+  }, [title]);
+
+  if (save.kind === 'conflict') {
+    return (
+      <ConflictScreen
+        path={path}
+        title={title ?? ''}
+        theirs={save.current}
+        yours={markdown}
+        onResolve={async (result) => finishSave('close', await session.resolveConflict(result))}
+        onReturn={session.returnToEditing}
+      />
+    );
+  }
+
+  return (
+    <>
+      <ScreenHeader
+        path={path}
+        title={title || (isNew ? 'New page' : 'Untitled')}
+        {...(isNew && { parent: target.parent })}
+      >
+        <SaveStatus state={state} online={online} />
+        {!phone && <ModeSwitch mode={mode} onChange={switchMode} />}
+        <Button onClick={() => void close()}>Close</Button>
+        <SaveButton
+          saving={save.kind === 'saving'}
+          blocked={blocked}
+          placeholder={isNew ? `Create ${title}` : `Update ${title}`}
+          onSave={(note) => void runSave('close', note)}
+        />
+        <EditMenu
+          mode={phone ? { value: mode, onChange: switchMode } : null}
+          keepOriginals={keepOriginals}
+          onKeepOriginalsChange={setKeepOriginals}
+          canDiscard={dirty}
+          onDiscard={() => setAsking('discard')}
+        />
+      </ScreenHeader>
+      <main id="content" className={styles.screen} data-mode={mode}>
+        <EditNotices
+          session={session}
+          online={online}
+          risks={mode === 'markdown' ? risks : []}
+          onUseVisual={() => setMode('visual')}
+          continuedFrom={continuedFrom}
+          other={other}
+          latest={latest}
+          onRetry={() => void runSave('stay')}
+        />
+        <div className={styles.title}>
+          <TitleField
+            title={title ?? ''}
+            autoFocus={isNew}
+            error={
+              title === null
+                ? "The settings at the top of this file can't be read. Fix them on GitHub."
+                : titleError
+            }
+            onChange={(next) => {
+              if (title === null) return;
+              setTitleError(null);
+              session.edit(setTitle(session.getState().markdown, next));
+            }}
+            onLeave={() =>
+              content.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
+            }
+          />
+        </div>
+        <div ref={content} className={styles.content}>
+          {mode === 'visual' ? (
+            <Suspense fallback={<Skeleton lines={9} />}>
+              <VisualEditor
+                key={editorKey}
+                source={body}
+                onChange={editBody}
+                uploadImage={uploadImage}
+                resolveUrl={resolveUrl}
+                searchPages={searchPages}
+                autoFocus={!isNew}
+              />
+            </Suspense>
+          ) : (
+            <RawEditor
+              key={editorKey}
+              source={body}
+              onChange={editBody}
+              uploadImage={uploadImage}
+              searchPages={searchPages}
+              location={location}
+              autoFocus={!isNew}
+              startLine={() => topLine.current - countLines(frontMatter)}
+              onTopLine={(line) => {
+                topLine.current = line + countLines(frontMatter);
+              }}
+            />
+          )}
+        </div>
+      </main>
+      {asking === 'discard' && (
+        <DiscardDialog
+          busy={false}
+          onClose={() => setAsking(null)}
+          onDiscard={async () => {
+            setAsking(null);
+            if (!isNew) {
+              queryClient.setQueryData(
+                pageOptions(target.path).queryKey,
+                (page) => page && { ...page, draft: null },
+              );
+            }
+            const discarded = session.discard();
+            await navigate({ to: '/$', params: { _splat: isNew ? target.parent : path } });
+            await discarded;
+            await queryClient.invalidateQueries({ queryKey: orpc.draft.key() });
+            showToast({ text: 'Changes discarded' });
+          }}
+        />
+      )}
+      {asking === 'reformat' && (
+        <ReformatDialog
+          changes={findUnintendedChanges(opened.body, body)}
+          onSave={() => void runSave('close')}
+          onEditMarkdown={() => {
+            setAsking(null);
+            setMode('markdown');
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
+    </>
+  );
+}
+
+type ModeSwitchProps = { mode: EditMode; onChange: (mode: EditMode) => void };
+
+function ModeSwitch({ mode, onChange }: ModeSwitchProps) {
+  return (
+    <SegmentedControl
+      label="Editor"
+      value={mode}
+      options={[
+        { value: 'visual', label: 'Visual' },
+        { value: 'markdown', label: 'Markdown' },
+      ]}
+      onChange={onChange}
+    />
+  );
+}
+
+function toNewPath(parent: string): string {
+  return parent === '' ? 'new-page' : `${parent}/new-page`;
+}
+
+function countLines(text: string): number {
+  return text.split('\n').length - 1;
+}

@@ -1,0 +1,13 @@
+.line {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  padding-block: 6px;
+}
+
+.line:hover,
+.line:focus-visible {
+  color: var(--text);
+  text-decoration-color: currentcolor;
+}

@@ -1,0 +1,104 @@
+/* The history panel sits beside the page, and closes the gap the contents list leaves. */
+.layout {
+  display: flex;
+}
+
+.page {
+  flex: 1;
+  min-width: 0;
+}
+
+.screen {
+  padding: 32px 0 120px;
+}
+
+.columns {
+  display: flex;
+}
+
+.article {
+  display: grid;
+  flex: 1;
+  grid-template-columns:
+    minmax(var(--page-padding), 1fr) minmax(0, 720px)
+    minmax(var(--page-padding), 1fr);
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.article > * {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 40px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 32px;
+  margin: 4px 0 24px;
+  color: var(--muted);
+}
+
+.notice {
+  max-width: calc(720px + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 0 var(--page-padding);
+}
+
+.notice > * {
+  margin-bottom: 24px;
+}
+
+.childrenTitle {
+  margin-bottom: 8px;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 28px;
+}
+
+.children {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.children a {
+  display: block;
+  padding: 8px;
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.children a:hover {
+  background: var(--hover);
+}
+
+.skeletonTitle {
+  max-width: 320px;
+  margin-bottom: 40px;
+}
+
+@media (max-width: 767px) {
+  .screen {
+    padding-top: 20px;
+  }
+
+  .title {
+    font-size: 26px;
+    line-height: 34px;
+  }
+}

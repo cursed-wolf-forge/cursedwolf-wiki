@@ -1,0 +1,24 @@
+.group {
+  display: flex;
+  gap: 1px;
+}
+
+.save {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.more {
+  width: 28px;
+  padding: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+@media (max-width: 767px) {
+  .more {
+    display: none;
+  }
+
+  .save {
+    border-radius: var(--radius);
+  }
+}

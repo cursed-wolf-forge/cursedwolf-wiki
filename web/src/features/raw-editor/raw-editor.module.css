@@ -1,0 +1,75 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.bar {
+  flex: none;
+}
+
+.tabs {
+  padding: 8px 16px;
+  border-top: 1px solid var(--divider);
+}
+
+.tabs > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.source {
+  flex: 0 0 var(--split);
+  min-width: 0;
+}
+
+.preview {
+  container-type: inline-size;
+  flex: 1;
+  min-width: 0;
+  padding: 16px 32px 40vh;
+  overflow-y: auto;
+}
+
+.preview:focus-visible {
+  outline-offset: -2px;
+}
+
+.preview > div {
+  --page-padding: 0px;
+  max-width: 720px;
+}
+
+.preview > div > [data-wide] {
+  max-width: 100%;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.panes[data-tab] .source,
+.panes[data-tab] .preview {
+  flex: 1;
+}
+
+.panes[data-tab='write'] .preview,
+.panes[data-tab='preview'] .source {
+  display: none;
+}
+
+.panes[data-tab] .preview {
+  border-top: 1px solid var(--divider);
+}
+
+@media (max-width: 767px) {
+  .preview {
+    padding: 16px 16px 40vh;
+  }
+}

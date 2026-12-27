@@ -1,0 +1,30 @@
+.handle {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 9px;
+  margin: 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.handle::after {
+  position: absolute;
+  inset: 0 4px;
+  background: var(--divider);
+  content: '';
+  transition:
+    inset var(--fast),
+    background var(--fast);
+}
+
+.handle:hover::after,
+.handle:active::after,
+.handle:focus-visible::after {
+  inset: 0 3px;
+  background: var(--accent);
+}
+
+.handle:focus-visible {
+  outline: none;
+}

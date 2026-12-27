@@ -1,0 +1,18 @@
+.skeleton {
+  display: grid;
+  gap: 14px;
+  opacity: 0;
+  animation: show 150ms 200ms ease-out forwards;
+}
+
+.skeleton div {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+
+@keyframes show {
+  to {
+    opacity: 1;
+  }
+}
