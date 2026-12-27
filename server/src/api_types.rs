@@ -218,6 +218,7 @@ pub enum ErrorCode {
     MethodNotSupported,
     Conflict,
     PayloadTooLarge,
+    NotUtf8,
     PushFailed,
     InternalServerError,
 }

@@ -4,7 +4,6 @@ use anyhow::Result;
 
 use super::Git;
 
-/// Fetches `main` and returns the remote's commit.
 pub async fn fetch_main(git: &Git) -> Result<String> {
     git.call([
         "fetch",
@@ -14,7 +13,7 @@ pub async fn fetch_main(git: &Git) -> Result<String> {
         "origin",
         "+refs/heads/main:refs/remotes/origin/main",
     ])
-    .timeout(Duration::from_secs(20))
+    .timeout(Duration::from_secs(900))
     .bytes()
     .await?;
     git.call(["rev-parse", "--verify", "refs/remotes/origin/main^{commit}"])

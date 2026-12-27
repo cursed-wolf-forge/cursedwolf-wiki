@@ -16,9 +16,9 @@ use super::{AttachmentType, DraftKey, DraftTarget, Wiki, save_page::page_not_fou
 use crate::{
     api_types::UploadReply,
     error::{ApiError, ApiResult},
-    git::{Change, load_files, write_file_blob, write_object_to_file},
+    git::{Change, Git, write_file_blob},
     identity::Person,
-    pages::{DraftId, FileName, PagePath},
+    pages::{DraftId, FileName, Index, PagePath, rewrite_links},
 };
 
 const MAX_UPLOAD: usize = 20 * 1024 * 1024;
@@ -30,7 +30,6 @@ pub struct Attachment {
 }
 
 impl Wiki {
-    /// Keeps an upload until a save commits it.
     pub async fn store_upload(
         &self,
         key: &DraftKey,
@@ -52,7 +51,7 @@ impl Wiki {
 
         let _naming = self.0.uploads.lock().await;
         let name = name.free(|name| self.is_name_taken(&key.target, name));
-        let folder = self.uploads_folder(key);
+        let folder = uploads_folder(self.git(), key);
         fs::create_dir_all(&folder).await?;
         fs::rename(&received, folder.join(name.as_str())).await?;
         let served_from = match &key.target {
@@ -65,8 +64,6 @@ impl Wiki {
         })
     }
 
-    /// Finds what `/files/<path>` leads to: a committed attachment, or an
-    /// upload of this person's that is not saved yet.
     pub async fn find_attachment(&self, person: &Person, path: &str) -> ApiResult<Attachment> {
         let missing = || ApiError::not_found("There is no such file.");
         let file = self
@@ -79,17 +76,15 @@ impl Wiki {
         }
     }
 
-    /// Puts the uploads the text refers to into `folder`.
-    pub(super) async fn to_upload_changes(
+    pub(super) async fn find_used_uploads(
         &self,
         key: &DraftKey,
         markdown: &str,
-        folder: &str,
-    ) -> Result<Vec<Change>> {
+    ) -> Result<Vec<(FileName, String)>> {
         let mut blobs = self.0.uploads.lock().await;
-        let mut changes = Vec::new();
-        for (name, file) in list_uploads(&self.uploads_folder(key)).await? {
-            if !markdown.contains(&format!("_files/{}", name.as_str())) {
+        let mut used = Vec::new();
+        for (name, file) in list_uploads(&uploads_folder(self.git(), key)).await? {
+            if !refers_to(markdown, &name) {
                 continue;
             }
             let blob = match blobs.get(&file) {
@@ -97,22 +92,52 @@ impl Wiki {
                 None => write_file_blob(self.git(), &file).await?,
             };
             blobs.insert(file, blob.clone());
+            used.push((name, blob));
+        }
+        Ok(used)
+    }
+
+    pub(super) async fn place_uploads(
+        &self,
+        index: &Index,
+        key: &DraftKey,
+        page: &PagePath,
+        base: Option<&str>,
+        edited: &str,
+    ) -> Result<(String, Vec<Change>)> {
+        let folder = page.attachments_folder();
+        let mut markdown = edited.to_owned();
+        let mut changes = Vec::new();
+        for (name, blob) in self.find_used_uploads(key, edited).await? {
+            let mut path = format!("{folder}/{}", name.as_str());
+            if index.files.get(&path).is_some_and(|file| file.blob != blob) {
+                if base.is_some_and(|base| refers_to(base, &name)) {
+                    continue;
+                }
+                let target = DraftTarget::Page(page.clone());
+                let free = name.free(|name| self.is_name_taken(&target, name));
+                let free = format!("{folder}/{}", free.as_str());
+                let to_new = |file: &str| match file == path {
+                    true => free.clone(),
+                    false => file.to_owned(),
+                };
+                markdown = rewrite_links(&markdown, page.as_str(), page.as_str(), to_new).0;
+                path = free;
+            }
             changes.push(Change::Put {
-                path: format!("{folder}/{}", name.as_str()),
+                path,
                 mode: "100644".into(),
                 blob,
             });
         }
-        Ok(changes)
+        Ok((markdown, changes))
     }
 
-    /// Forgets the uploads that `main` now has. Others wait in case the person
-    /// brings the image back.
     pub(super) async fn remove_landed_uploads(&self, key: &DraftKey) -> Result<()> {
         let index = self.index();
         let landed: HashSet<&String> = index.files.values().map(|file| &file.blob).collect();
         let mut blobs = self.0.uploads.lock().await;
-        for (_, file) in list_uploads(&self.uploads_folder(key)).await? {
+        for (_, file) in list_uploads(&uploads_folder(self.git(), key)).await? {
             if blobs.get(&file).is_some_and(|blob| landed.contains(blob)) {
                 fs::remove_file(&file).await?;
                 blobs.remove(&file);
@@ -123,7 +148,7 @@ impl Wiki {
 
     pub(super) async fn remove_uploads(&self, key: &DraftKey) -> Result<()> {
         let mut blobs = self.0.uploads.lock().await;
-        for (_, file) in list_uploads(&self.uploads_folder(key)).await? {
+        for (_, file) in list_uploads(&uploads_folder(self.git(), key)).await? {
             fs::remove_file(&file).await?;
             blobs.remove(&file);
         }
@@ -132,53 +157,21 @@ impl Wiki {
 
     pub(super) async fn move_uploads(&self, from: &DraftKey, to: &DraftKey) -> Result<()> {
         let mut blobs = self.0.uploads.lock().await;
-        let new_folder = self.uploads_folder(to);
+        let new_folder = uploads_folder(self.git(), to);
         fs::create_dir_all(&new_folder).await?;
-        for (name, file) in list_uploads(&self.uploads_folder(from)).await? {
+        for (name, file) in list_uploads(&uploads_folder(self.git(), from)).await? {
             fs::rename(&file, new_folder.join(name.as_str())).await?;
             blobs.remove(&file);
         }
         Ok(())
     }
 
-    /// Copies uploads back from draft branches, for a server whose disk is new.
-    pub(super) async fn restore_uploads(&self) -> Result<()> {
-        let refs = self.load_draft_refs("").await?;
-        let mut restored = self.0.restored.lock().await;
-        for (key, commit) in refs.live() {
-            if !restored.insert(commit.clone()) {
-                continue;
-            }
-            let branch_folder = key.attachments_folder();
-            let files = load_files(self.git(), commit, &branch_folder).await?;
-            let index = self.index();
-            let folder = self.uploads_folder(&key);
-            let _naming = self.0.uploads.lock().await;
-            for (path, entry) in files {
-                let name = path
-                    .strip_prefix(&format!("{branch_folder}/"))
-                    .and_then(FileName::parse);
-                let Some(name) = name.filter(|_| !index.files.contains_key(&path)) else {
-                    continue;
-                };
-                let file = folder.join(name.as_str());
-                if !fs::try_exists(&file).await? {
-                    fs::create_dir_all(&folder).await?;
-                    write_object_to_file(self.git(), &entry.blob, &file).await?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Deletes old uploads that no draft or page ever used.
     pub(super) async fn remove_unused_uploads(&self) -> Result<()> {
         let _writing = self.0.writing.lock().await;
-        let refs = self.load_draft_refs("").await?;
-        let live: HashSet<PathBuf> = refs
-            .live()
+        let drafts = self.find_drafts("").await?;
+        let live: HashSet<PathBuf> = drafts
             .iter()
-            .map(|(key, _)| self.uploads_folder(key))
+            .map(|(key, _)| uploads_folder(self.git(), key))
             .collect();
         let mut blobs = self.0.uploads.lock().await;
         for person in list_folders(&self.git().state_dir().join("uploads")).await? {
@@ -198,10 +191,6 @@ impl Wiki {
         Ok(())
     }
 
-    fn uploads_folder(&self, key: &DraftKey) -> PathBuf {
-        self.git().state_dir().join("uploads").join(key.name())
-    }
-
     fn is_name_taken(&self, target: &DraftTarget, name: &str) -> bool {
         let committed = match target {
             DraftTarget::Page(path) => {
@@ -210,7 +199,6 @@ impl Wiki {
             }
             DraftTarget::New(_) => false,
         };
-        // Another person's upload to the page would land at the same name.
         let people = std::fs::read_dir(self.git().state_dir().join("uploads"));
         committed
             || people.into_iter().flatten().flatten().any(|person| {
@@ -218,7 +206,7 @@ impl Wiki {
                     person: person.file_name().to_string_lossy().into_owned(),
                     target: target.clone(),
                 };
-                self.uploads_folder(&key).join(name).exists()
+                uploads_folder(self.git(), &key).join(name).exists()
             })
     }
 
@@ -229,7 +217,7 @@ impl Wiki {
                 target,
             };
             let name = FileName::parse(name)?;
-            Some(self.uploads_folder(&key).join(name.as_str()))
+            Some(uploads_folder(self.git(), &key).join(name.as_str()))
         };
         if let Some(draft) = path.strip_prefix("_drafts/") {
             let (id, name) = draft.split_once('/')?;
@@ -240,12 +228,19 @@ impl Wiki {
             None => path.split_once("/_files/")?,
         };
         let page = PagePath::parse(folder)?;
-        // An exact match with a path Git listed, so it cannot lead elsewhere.
         if self.index().files.contains_key(path) {
             return Some(self.git().work_tree().join(path));
         }
         to_upload(DraftTarget::Page(page), name)
     }
+}
+
+pub(super) fn uploads_folder(git: &Git, key: &DraftKey) -> PathBuf {
+    git.state_dir().join("uploads").join(key.name())
+}
+
+fn refers_to(markdown: &str, name: &FileName) -> bool {
+    markdown.contains(&format!("_files/{}", name.as_str()))
 }
 
 async fn receive(body: Body, file: &Path) -> ApiResult<()> {
@@ -293,7 +288,6 @@ async fn list_folders(folder: &Path) -> Result<Vec<PathBuf>> {
     Ok(entries)
 }
 
-/// Empty when the folder does not exist, which is so until its first upload.
 async fn list_entries(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut entries = match fs::read_dir(folder).await {

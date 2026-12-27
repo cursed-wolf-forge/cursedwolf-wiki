@@ -8,7 +8,6 @@ pub enum Merge {
     Overlap,
 }
 
-/// Three-way merge of two edits made from the same base.
 pub async fn merge_text(git: &Git, current: &str, base: &str, edited: &str) -> Result<Merge> {
     let folder = tempfile::tempdir_in(git.state_dir().join("tmp"))?;
     for (name, text) in [("current", current), ("base", base), ("edited", edited)] {

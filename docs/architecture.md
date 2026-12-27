@@ -31,7 +31,11 @@ cooking/birria-tacos/_files/a.png  that page's attachments
 - The title is the page's H1. Bodies start at H2.
 - Links are relative and work on GitHub: `../adobo-pork/README.md`,
   `_files/a.png`.
-- Files use UTF-8 and LF.
+- Files use UTF-8 and LF. The tree lists a page in another encoding, but the
+  server refuses to open, save or move it, because it cannot show the text
+  faithfully. It can be deleted, and moves along with a page above it.
+- A page path is at most 250 bytes, counting each `/` twice, because one file
+  name holds a draft's whole path.
 - Allowed beyond GitHub Flavored Markdown: GitHub alerts (`> [!NOTE]`),
   `<details><summary>`, HTML tables where a table has merged cells.
 - Who changed a page and when comes from Git, not front matter.
@@ -52,12 +56,23 @@ cooking/birria-tacos/_files/a.png  that page's attachments
   `drafts/<person>/_new__<draftId>`. No slug has an underscore, so neither can
   clash with a page.
 - A draft that equals the saved page is deleted. Moving a page moves everyone's
-  drafts of it. Deleting a page keeps them.
+  drafts of it. Deleting a page keeps them, and no other page takes the path of
+  a kept draft.
+- The server is the only writer of `drafts/*`. Its local branches are the truth,
+  and each push makes the remote's match them (`git push --prune --force`,
+  limited to `drafts/*`). It reads the remote's drafts once, while cloning, and
+  a clone is not used until they are restored. So run one server per docs
+  repository: a second one would delete the first one's draft branches. Try
+  changes against a copy of the repository.
 - **Conflicts**: a save names the blob it started from. If the page has changed,
   the server tries `git merge-file`. A clean merge is saved; an overlap returns
   409 with both versions. Nothing is overwritten silently.
+- **Uploads** never replace a file that reached `main` first. The upload takes a
+  free name and its links in the saved text follow, so the `page` in the reply can
+  differ from what was sent. `merged` is then true.
 - The server fetches every 60 seconds and before each write, so edits made on
-  GitHub appear.
+  GitHub appear. A write waits at most 20 seconds for a fetch and then gets
+  `PUSH_FAILED`; the fetch goes on for up to 15 minutes and later writes use it.
 - Writes run one at a time.
 
 ## API
@@ -106,7 +121,9 @@ type Draft = { markdown: string; baseBlob: string | null; parent: string | null;
 
 The error codes are `BAD_REQUEST` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403,
 `NOT_FOUND` 404, `METHOD_NOT_SUPPORTED` 405, `CONFLICT` 409, `PAYLOAD_TOO_LARGE`
-413, `INTERNAL_SERVER_ERROR` 500 and `PUSH_FAILED` 503. `PUSH_FAILED` also covers
+413, `NOT_UTF8` 422, `INTERNAL_SERVER_ERROR` 500 and `PUSH_FAILED` 503.
+`NOT_UTF8` comes from reading, saving or moving a page, and from reading a
+version. `PUSH_FAILED` also covers
 a GitHub that cannot be reached. In a conflict, `base` is "" when the server does
 not know the blob the edit began from. `/api/tree` lists parents before children
 and siblings in display order. `draftId` is made by the browser: at most 64
@@ -136,8 +153,11 @@ A title change on save renames nothing: slugs change only through a move.
 - Behind Tailscale Serve (`WIKI_IDENTITY=tailscale`) the person comes from the
   `Tailscale-User-Login` and `Tailscale-User-Name` headers. A request without
   them gets 401. On a computer (`WIKI_IDENTITY=local`, the default) it is Git's
-  `user.name` and `user.email`. Only loopback addresses are bound, so nothing
-  but Tailscale Serve can set those headers.
+  `user.name` and `user.email`.
+- Only loopback addresses are bound, but that does not protect those headers:
+  with userspace networking, Tailscale passes a peer's connection to any port on
+  to loopback, where the peer could set them itself. The deploy relies on a
+  tailnet rule that allows only port 443 to the wiki.
 - Writes need the header `X-Wiki: 1` and, when sent, an `Origin` matching
   `Host`. The `Host` must be loopback or `*.ts.net`.
 - Page HTML is sanitised in the browser. Attachments are served with
@@ -148,8 +168,12 @@ A title change on save renames nothing: slugs change only through a move.
 - Every path from a request is checked against the slug rule before it touches
   disk or Git. Git runs without a shell.
 - The server marks the clone it made and refuses to start on any other
-  repository, because saving resets the working tree. One server uses a clone at
-  a time.
+  repository, because saving resets the working tree. It also refuses a clone of
+  another remote than `WIKI_DOCS_REMOTE`. One server uses a clone at a time, held
+  by a lock file beside it.
+- Locks and unfinished files of a killed Git are removed at startup and before
+  each fetch. Git flushes new objects and refs to disk, so a host crash does not
+  leave them empty.
 
 ## Configuration
 

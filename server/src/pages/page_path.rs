@@ -3,19 +3,21 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, de::Error};
 
 const MAX_SLUG: usize = 60;
-const MAX_PATH: usize = 400;
+// A draft's ref and upload folder hold the whole path in one file name, with
+// each / as __ and Git adding .lock. File systems allow 255 bytes.
+const MAX_FILE_NAME: usize = 255 - ".lock".len();
 
-/// A page's folder path, checked against the slug rule. The home page is "".
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PagePath(String);
 
 impl PagePath {
     pub fn parse(text: &str) -> Option<Self> {
-        let valid = text.is_empty() || (text.len() <= MAX_PATH && text.split('/').all(is_slug));
+        let valid = text.is_empty()
+            || (text.len() + text.matches('/').count() <= MAX_FILE_NAME
+                && text.split('/').all(is_slug));
         valid.then(|| Self(text.to_owned()))
     }
 
-    /// The page a repository file is the text of.
     pub fn of_file(file: &str) -> Option<Self> {
         if file == "README.md" {
             return Self::parse("");
@@ -51,7 +53,6 @@ impl PagePath {
         self.0.rsplit('/').next().unwrap_or_default()
     }
 
-    /// `None` for the home page only.
     pub fn parent(&self) -> Option<Self> {
         if self.is_home() {
             return None;
@@ -60,7 +61,6 @@ impl PagePath {
         Some(Self(parent.to_owned()))
     }
 
-    /// The path after `from`, which is this page or one above it, became `to`.
     pub fn moved(&self, from: &Self, to: &Self) -> Option<Self> {
         if !is_within(&self.0, &from.0) {
             return None;
@@ -89,7 +89,6 @@ impl<'de> Deserialize<'de> for PagePath {
     }
 }
 
-/// The browser's name for a page that does not exist yet.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DraftId(String);
 
@@ -114,7 +113,6 @@ impl<'de> Deserialize<'de> for DraftId {
     }
 }
 
-/// An attachment name this server made: a slug, then at most one extension.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileName(String);
 
@@ -130,7 +128,6 @@ impl FileName {
         valid.then(|| Self(text.to_owned()))
     }
 
-    /// `extension` replaces the one in `name` when the bytes prove another type.
     pub fn from_upload(name: &str, extension: Option<&str>) -> Self {
         let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
         let (stem, own) = name.rsplit_once('.').unwrap_or((name, ""));
@@ -152,7 +149,6 @@ impl FileName {
         &self.0
     }
 
-    /// This name, or the first of `-2`, `-3`… that is not taken.
     pub fn free(&self, taken: impl Fn(&str) -> bool) -> Self {
         let (stem, extension) = match self.0.split_once('.') {
             Some((stem, extension)) => (stem, format!(".{extension}")),
@@ -163,7 +159,6 @@ impl FileName {
     }
 }
 
-/// Whether `path` is `folder` or below it.
 pub fn is_within(path: &str, folder: &str) -> bool {
     folder.is_empty()
         || path
@@ -216,6 +211,14 @@ fn is_windows_device(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_fits_the_file_name_of_its_draft() {
+        let longest = format!("{}/{}", "a".repeat(124), "b".repeat(124));
+        assert_eq!(longest.replace('/', "__").len() + ".lock".len(), 255);
+        assert!(PagePath::parse(&longest).is_some());
+        assert!(PagePath::parse(&format!("{longest}b")).is_none());
+    }
 
     #[test]
     fn page_paths_follow_the_slug_rule() {

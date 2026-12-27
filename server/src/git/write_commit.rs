@@ -27,8 +27,6 @@ pub struct Commit {
     pub changed: bool,
 }
 
-/// Writes a commit on top of `parent` without touching any branch or the
-/// working tree.
 pub async fn write_commit(
     git: &Git,
     parent: &str,

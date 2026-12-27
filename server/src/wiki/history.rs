@@ -1,7 +1,10 @@
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 
-use super::{Wiki, save_page::page_not_found};
+use super::{
+    Wiki,
+    save_page::{not_utf8, page_not_found},
+};
 use crate::{
     api_types::{History, HistoryEntry, PageVersion},
     error::{ApiError, ApiResult},
@@ -10,7 +13,6 @@ use crate::{
 };
 
 impl Wiki {
-    /// The page's saved versions, newest first, following it through moves.
     pub async fn load_history(&self, path: &PagePath) -> ApiResult<History> {
         let versions = self.load_versions(path).await?;
         let versions = versions
@@ -38,14 +40,13 @@ impl Wiki {
         let bytes = bytes.context("a listed version has no file")?;
         let at = Timestamp::from_second(commit.at).map_err(anyhow::Error::from)?;
         Ok(PageVersion {
-            markdown: String::from_utf8_lossy(&bytes).into_owned(),
+            markdown: String::from_utf8(bytes).map_err(|_| not_utf8())?,
             at: at.to_string(),
             sha: commit.sha,
             by: commit.by,
         })
     }
 
-    /// Each commit that touched the page, with the file's name at that commit.
     async fn load_versions(&self, path: &PagePath) -> ApiResult<Vec<(LogCommit, String)>> {
         let index = self.index();
         if !index.pages.contains_key(path) {
@@ -58,7 +59,6 @@ impl Wiki {
                 continue;
             };
             if change.deleted {
-                // An older page that had the same address.
                 break;
             }
             let older = change.renamed_from.clone();

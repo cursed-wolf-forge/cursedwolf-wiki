@@ -13,16 +13,13 @@ use crate::{
     wiki::Wiki,
 };
 
-/// The person making a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Person {
     pub name: String,
     pub email: String,
-    /// Names their draft branches.
     pub slug: String,
 }
 
-/// Where requests' people come from.
 #[derive(Debug, Clone)]
 pub enum Identity {
     Local(Person),
@@ -90,7 +87,7 @@ impl FromRequestParts<Wiki> for Person {
     }
 }
 
-/// Tailscale sends a name that is not ASCII as RFC 2047 "Q" words.
+// Tailscale sends a name that is not ASCII as RFC 2047 "Q" words.
 fn decode_words(text: &str) -> String {
     let mut result = String::new();
     let mut rest = text;

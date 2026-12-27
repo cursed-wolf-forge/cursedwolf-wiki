@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use std::{future::Future, sync::Arc, time::Duration};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use jiff::Timestamp;
 
 use super::Wiki;
@@ -8,19 +8,49 @@ use crate::{
     api_types::ErrorCode,
     error::{ApiError, ApiResult},
     git::{
-        Change, Push, RefUpdate, Signature, checkout_main, fetch_main, is_ancestor, push_main,
-        update_refs, write_blob, write_commit,
+        Change, Push, RefUpdate, Signature, checkout_main, clear_leftovers, fetch_main,
+        is_ancestor, push_main, update_refs, write_blob, write_commit,
     },
     identity::Person,
     pages::Index,
 };
 
-pub const PUSH_ATTEMPTS: usize = 5;
+const PUSH_ATTEMPTS: usize = 5;
+const LONGEST_FETCH_WAIT: Duration = Duration::from_secs(20);
+
+pub(super) struct Plan<T> {
+    pub changes: Vec<Change>,
+    pub message: String,
+    pub outcome: T,
+}
 
 impl Wiki {
-    /// Fetches `main` and adopts it. The caller holds the write lock.
+    pub(super) async fn change_main<T, F>(
+        &self,
+        person: &Person,
+        to_plan: impl Fn(Arc<Index>) -> F,
+    ) -> ApiResult<T>
+    where
+        F: Future<Output = ApiResult<Plan<T>>>,
+    {
+        for _ in 0..PUSH_ATTEMPTS {
+            let index = self.sync_main().await?;
+            let plan = to_plan(index.clone()).await?;
+            if self
+                .land(&index, person, &plan.changes, &plan.message)
+                .await?
+            {
+                return Ok(plan.outcome);
+            }
+        }
+        Err(ApiError::new(
+            ErrorCode::PushFailed,
+            "Other changes kept arriving, so nothing was saved. Try again.",
+        ))
+    }
+
     pub(super) async fn sync_main(&self) -> ApiResult<Arc<Index>> {
-        let fetched = fetch_main(self.git()).await;
+        let fetched = self.fetch().await;
         {
             let mut fetches = self.0.fetches.write().expect("fetch lock");
             match &fetched {
@@ -38,21 +68,36 @@ impl Wiki {
             Ok(remote) => Ok(self.adopt(&remote).await?),
             Err(_) => Err(ApiError::new(
                 ErrorCode::PushFailed,
-                "GitHub could not be reached, so nothing was saved.",
+                "The latest pages could not be fetched from GitHub, so nothing was saved. Try again soon.",
             )),
         }
     }
 
-    /// Commits `changes` on top of `index`, pushes, and only then moves the
-    /// local `main`. `None` when someone else pushed first. No change to the
-    /// tree means no commit.
-    pub(super) async fn land(
+    // A large fetch outlasts the wait of any one save, so it runs on its own and
+    // the next save picks it up.
+    async fn fetch(&self) -> Result<String> {
+        let mut running = self.0.fetching.lock().await;
+        if running.is_none() {
+            clear_leftovers(self.git()).await?;
+        }
+        let fetch = running.get_or_insert_with(|| {
+            let git = self.git().clone();
+            tokio::spawn(async move { fetch_main(&git).await })
+        });
+        let fetched = tokio::time::timeout(LONGEST_FETCH_WAIT, fetch)
+            .await
+            .context("a fetch is still running")?;
+        *running = None;
+        fetched?
+    }
+
+    async fn land(
         &self,
-        index: &Arc<Index>,
+        index: &Index,
         person: &Person,
         changes: &[Change],
         message: &str,
-    ) -> ApiResult<Option<Arc<Index>>> {
+    ) -> ApiResult<bool> {
         let author = Signature {
             name: person.name.clone(),
             email: person.email.clone(),
@@ -60,20 +105,24 @@ impl Wiki {
         };
         let commit = write_commit(self.git(), &index.head, changes, &author, message).await?;
         if !commit.changed {
-            return Ok(Some(index.clone()));
+            return Ok(true);
         }
         let failure = match push_main(self.git(), &commit.sha).await {
-            Ok(Push::Done) => return Ok(Some(self.adopt(&commit.sha).await?)),
-            Ok(Push::Behind) => return Ok(None),
+            Ok(Push::Done) => {
+                self.adopt(&commit.sha).await?;
+                return Ok(true);
+            }
+            Ok(Push::Behind) => return Ok(false),
             Ok(Push::Failed(reason)) => reason,
             Err(error) => format!("{error:#}"),
         };
         tracing::warn!("could not push main: {failure}");
-        // The connection can break after the remote accepted the commit.
-        if let Ok(remote) = fetch_main(self.git()).await
+        // The connection can break after GitHub accepted the commit.
+        if let Ok(remote) = self.fetch().await
             && is_ancestor(self.git(), &commit.sha, &remote).await?
         {
-            return Ok(Some(self.adopt(&remote).await?));
+            self.adopt(&remote).await?;
+            return Ok(true);
         }
         Err(ApiError::new(
             ErrorCode::PushFailed,
@@ -81,7 +130,6 @@ impl Wiki {
         ))
     }
 
-    /// A change that gives a file this text and keeps its mode.
     pub(super) async fn put_text(&self, path: String, text: &str) -> Result<Change> {
         let index = self.index();
         let mode = index.files.get(&path).map(|file| file.mode.clone());
@@ -92,8 +140,6 @@ impl Wiki {
         })
     }
 
-    /// Makes the local `main`, the working tree and the index equal a commit
-    /// the remote has.
     async fn adopt(&self, commit: &str) -> Result<Arc<Index>> {
         let current = self.index();
         let git = self.git();
@@ -114,8 +160,7 @@ impl Wiki {
         }
         let index = Arc::new(Index::load(git, commit, Some(&current)).await?);
         if let Err(error) = checkout_main(git, commit).await {
-            // Pages are read from the index, and the next sync tries again.
-            tracing::error!("could not update the working tree: {error:#}");
+            tracing::error!("the next sync will retry the working tree: {error:#}");
         }
         *self.0.index.write().expect("index lock") = index.clone();
         Ok(index)

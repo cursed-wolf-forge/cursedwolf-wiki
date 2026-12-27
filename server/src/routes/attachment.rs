@@ -12,9 +12,9 @@ use crate::{
     wiki::{AttachmentType, Wiki},
 };
 
-/// An SVG opened on its own would otherwise run scripts as the wiki.
+// An SVG opened on its own would otherwise run scripts as the wiki.
 const SANDBOX: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
-/// Browsers do not open a PDF in a sandbox, and a PDF cannot act as the wiki.
+// Browsers do not open a PDF in a sandbox, and a PDF cannot act as the wiki.
 const PDF_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'";
 
 pub async fn get_attachment(

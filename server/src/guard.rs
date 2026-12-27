@@ -7,8 +7,6 @@ use axum::{
 
 use crate::{api_types::ErrorCode, error::ApiError};
 
-/// Refuses requests another website could have caused: a foreign `Host` means
-/// DNS rebinding, a missing `X-Wiki` or foreign `Origin` a cross-site write.
 pub async fn guard(request: Request, next: Next) -> Response {
     match find_refusal(request.method(), request.headers()) {
         Some(message) => ApiError::new(ErrorCode::Forbidden, message).into_response(),

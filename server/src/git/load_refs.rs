@@ -4,12 +4,9 @@ use anyhow::Result;
 
 use super::Git;
 
-/// Refs matching any of the patterns (a full name or a leading folder), with
-/// the commit each points at.
-pub async fn load_refs(git: &Git, patterns: &[String]) -> Result<BTreeMap<String, String>> {
-    let mut args = vec!["for-each-ref", "--format=%(objectname) %(refname)"];
-    args.extend(patterns.iter().map(String::as_str));
-    let listing = git.call(args).text().await?;
+pub async fn load_refs(git: &Git, folder: &str) -> Result<BTreeMap<String, String>> {
+    let format = "--format=%(objectname) %(refname)";
+    let listing = git.call(["for-each-ref", format, folder]).text().await?;
     let refs = listing
         .lines()
         .filter_map(|line| line.split_once(' '))

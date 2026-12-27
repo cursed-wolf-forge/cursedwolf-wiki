@@ -1,4 +1,7 @@
-use super::{DraftKey, DraftTarget, Wiki, save_page::page_not_found};
+use super::{
+    DraftKey, DraftTarget, Wiki,
+    save_page::{not_utf8, page_not_found},
+};
 use crate::{
     api_types::{Health, Page, SearchIndex, SearchPage, Tree, TreePage},
     error::ApiResult,
@@ -7,7 +10,6 @@ use crate::{
 };
 
 impl Wiki {
-    /// Every page, parents before children and siblings in display order.
     pub fn to_tree(&self) -> Tree {
         let index = self.index();
         let pages = to_display_order(&index)
@@ -35,10 +37,12 @@ impl Wiki {
         let pages = index
             .pages
             .iter()
-            .map(|(path, page)| SearchPage {
-                path: path.as_str().to_owned(),
-                title: page.title.clone(),
-                markdown: page.markdown.as_deref().unwrap_or_default().to_owned(),
+            .filter_map(|(path, page)| {
+                Some(SearchPage {
+                    path: path.as_str().to_owned(),
+                    title: page.title.clone(),
+                    markdown: page.markdown.as_deref()?.to_owned(),
+                })
             })
             .collect();
         SearchIndex {
@@ -67,7 +71,7 @@ impl Wiki {
         Ok(Page {
             path: path.as_str().to_owned(),
             title: page.title.clone(),
-            markdown: page.markdown.as_deref().unwrap_or_default().to_owned(),
+            markdown: page.markdown.as_deref().ok_or_else(not_utf8)?.to_owned(),
             blob: page.blob.clone(),
             updated_at: page.updated_at.clone(),
             updated_by: page.updated_by.clone(),
@@ -79,7 +83,6 @@ impl Wiki {
 fn to_display_order(index: &Index) -> Vec<&PagePath> {
     let mut paths: Vec<&PagePath> = index.pages.keys().collect();
     paths.sort_by_cached_key(|path| {
-        // A folder without a page of its own still groups what is below it.
         let to_key = |page: PagePath| {
             index.sibling_key(&page).unwrap_or_else(|| SiblingKey {
                 order: None,

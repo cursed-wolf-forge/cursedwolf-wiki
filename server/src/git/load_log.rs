@@ -15,18 +15,15 @@ pub struct LogCommit {
 #[derive(Debug)]
 pub struct LogChange {
     pub path: String,
-    /// The former path of a renamed file.
     pub renamed_from: Option<String>,
-    /// The rename left the content as it was.
     pub same_content: bool,
     pub deleted: bool,
 }
 
-/// Marks a commit that moved a folder, as `/<old> /<new>`. Git recognises a
-/// moved file by its content, which fails for a short page whose links changed.
+// Git recognises a moved file by its content, which fails for a short page
+// whose links changed.
 pub const MOVED: &str = "Wiki-Moved";
 
-/// Commits that touched any `README.md`, newest first.
 pub async fn load_log(git: &Git, range: &str) -> Result<Vec<LogCommit>> {
     let format =
         format!("--format=%x01%H%x1f%at%x1f%an%x1f%(trailers:key={MOVED},valueonly)%x1f%s");

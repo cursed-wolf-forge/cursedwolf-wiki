@@ -22,16 +22,13 @@ impl DraftTarget {
     }
 }
 
-/// Whose draft it is and of what.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DraftKey {
-    /// A person's slug.
     pub person: String,
     pub target: DraftTarget,
 }
 
 impl DraftKey {
-    /// `<person>/<name>`. No slug has an underscore, so no two targets share a name.
     pub fn name(&self) -> String {
         let name = match &self.target {
             DraftTarget::Page(path) if path.is_home() => HOME.to_owned(),
@@ -54,7 +51,6 @@ impl DraftKey {
         })
     }
 
-    /// The draft's text in its own branch.
     pub fn file(&self) -> String {
         match &self.target {
             DraftTarget::Page(path) => path.file(),
@@ -62,7 +58,6 @@ impl DraftKey {
         }
     }
 
-    /// Where its uploads are in its own branch.
     pub fn attachments_folder(&self) -> String {
         match &self.target {
             DraftTarget::Page(path) => path.attachments_folder(),

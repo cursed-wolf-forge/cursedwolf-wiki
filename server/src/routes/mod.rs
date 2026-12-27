@@ -64,7 +64,6 @@ pub fn build_app(wiki: Wiki) -> Router {
             )
         })
         .layer(DefaultBodyLimit::max(MAX_JSON));
-    // Attachments are compressed formats already, and may be served in ranges.
     let attachments = Router::new().route("/files/{*path}", get(attachment::get_attachment));
     Router::new()
         .nest("/api", api)
@@ -80,7 +79,6 @@ pub fn build_app(wiki: Wiki) -> Router {
         .with_state(wiki)
 }
 
-/// Runs a write to its end even when the browser hangs up half-way.
 async fn finish<T: Send + 'static>(
     write: impl Future<Output = ApiResult<T>> + Send + 'static,
 ) -> ApiResult<T> {

@@ -15,7 +15,6 @@ use server::{
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-/// A wiki over a real clone of a real bare remote.
 pub struct TestWiki {
     pub folder: TempDir,
     pub wiki: Wiki,
@@ -46,7 +45,6 @@ impl Reply {
         self.json()
     }
 
-    /// Checks the exact error form the web client accepts.
     #[track_caller]
     pub fn error(&self, status: u16, code: &str) -> Value {
         let body = self.json();
@@ -74,6 +72,9 @@ impl TestWiki {
         git(folder.path(), &["clone", "-q", &remote, "outside"]);
         let outside = folder.path().join("outside");
         git(&outside, &["config", "core.autocrlf", "false"]);
+        git(&outside, &["config", "core.longpaths", "true"]);
+        let bare = folder.path().join("remote.git");
+        git(&bare, &["config", "core.longpaths", "true"]);
         git(&outside, &["symbolic-ref", "HEAD", "refs/heads/main"]);
         write_files(&outside, files);
         git(&outside, &["add", "-A"]);
@@ -82,7 +83,6 @@ impl TestWiki {
         Self::open(folder, IdentitySource::Tailscale).await
     }
 
-    /// Starts a server on the disk an earlier one left.
     pub async fn open(folder: TempDir, identity: IdentitySource) -> Self {
         let config = Config {
             docs_dir: folder.path().join("clone"),
@@ -98,7 +98,6 @@ impl TestWiki {
         }
     }
 
-    /// Stops the server and leaves its disk.
     pub fn stop(self) -> TempDir {
         self.folder
     }
@@ -153,6 +152,19 @@ impl TestWiki {
         git(&self.folder.path().join("clone"), args)
     }
 
+    pub fn outside_git(&self, args: &[&str]) -> String {
+        let identity = [
+            "-c",
+            "user.name=Robin",
+            "-c",
+            "user.email=robin@example.com",
+        ];
+        git(
+            &self.folder.path().join("outside"),
+            &[identity.as_slice(), args].concat(),
+        )
+    }
+
     pub fn remote_file(&self, revision: &str, path: &str) -> String {
         let bytes = git_bytes(
             &self.folder.path().join("remote.git"),
@@ -161,8 +173,7 @@ impl TestWiki {
         String::from_utf8(bytes).unwrap()
     }
 
-    /// Commits as if someone used GitHub.
-    pub fn commit_outside(&self, files: &[(&str, &str)]) {
+    pub fn commit_outside(&self, files: &[(&str, impl AsRef<[u8]>)]) {
         let outside = self.folder.path().join("outside");
         git(&outside, &["pull", "-q", "--ff-only", "origin", "main"]);
         write_files(&outside, files);
@@ -173,7 +184,6 @@ impl TestWiki {
         git(&outside, &["push", "-q", "origin", "main"]);
     }
 
-    /// Installs a script the remote runs before it accepts a push.
     pub fn set_pre_receive_hook(&self, script: &str) {
         let hooks = self.folder.path().join("remote.git").join("hooks");
         std::fs::create_dir_all(&hooks).unwrap();
@@ -187,7 +197,6 @@ impl TestWiki {
     }
 }
 
-/// A request from `person`, whose login is `<person>@example.com`.
 pub fn request(method: Method, person: &str, uri: &str) -> axum::http::request::Builder {
     Request::builder()
         .method(method)
@@ -206,7 +215,7 @@ fn remote_of(folder: &Path) -> String {
     folder.join("remote.git").to_str().unwrap().to_owned()
 }
 
-fn write_files(folder: &Path, files: &[(&str, &str)]) {
+fn write_files(folder: &Path, files: &[(&str, impl AsRef<[u8]>)]) {
     for (path, content) in files {
         let file = folder.join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

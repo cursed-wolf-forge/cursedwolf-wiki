@@ -4,8 +4,8 @@ use super::{
     Wiki,
     create_page::{parse_title, to_free_child},
     drafts::to_moved_file,
-    land::PUSH_ATTEMPTS,
-    save_page::{not_utf8, page_not_found, too_busy},
+    land::Plan,
+    save_page::{not_utf8, page_not_found},
 };
 use crate::{
     api_types::{MovePageReply, MovePageRequest},
@@ -20,15 +20,12 @@ use crate::{
 
 struct MovePlan {
     path: PagePath,
-    /// New text of every page whose text changes, by its new path.
     texts: BTreeMap<PagePath, String>,
     links_updated: usize,
     message: String,
 }
 
 impl Wiki {
-    /// Moves, renames or reorders a page with everything below it, and keeps
-    /// every link in the wiki leading where it led.
     pub async fn move_page(
         &self,
         person: &Person,
@@ -42,36 +39,29 @@ impl Wiki {
         if is_within(request.parent.as_str(), path.as_str()) {
             return Err(ApiError::bad_request("A page cannot go under itself."));
         }
+        let title = title.as_deref();
+        let (parent, order) = (&request.parent, request.order);
         let _writing = self.0.writing.lock().await;
-        for _ in 0..PUSH_ATTEMPTS {
-            let index = self.sync_main().await?;
-            let plan = to_plan(
-                &index,
-                path,
-                &request.parent,
-                title.as_deref(),
-                request.order,
-            )?;
-            let changes = self.to_move_changes(&index, path, &plan).await?;
-            if self
-                .land(&index, person, &changes, &plan.message)
-                .await?
-                .is_none()
-            {
-                continue;
-            }
-            // The move has landed by now, so a failure here must not deny it.
-            if plan.path != *path
-                && let Err(error) = self.move_drafts(path, &plan.path).await
-            {
-                tracing::error!("could not move drafts along with a page: {error:#}");
-            }
-            return Ok(MovePageReply {
-                page: self.load_page(person, &plan.path).await?,
-                links_updated: plan.links_updated,
-            });
+        let drafts = &self.load_draft_pages().await?;
+        let (new_path, links_updated) = self
+            .change_main(person, |index| async move {
+                let plan = to_plan(&index, drafts, path, parent, title, order)?;
+                Ok(Plan {
+                    changes: self.to_move_changes(&index, path, &plan).await?,
+                    message: plan.message,
+                    outcome: (plan.path, plan.links_updated),
+                })
+            })
+            .await?;
+        if new_path != *path
+            && let Err(error) = self.move_drafts(path, &new_path).await
+        {
+            tracing::error!("the page moved but a draft of it did not: {error:#}");
         }
-        Err(too_busy())
+        Ok(MovePageReply {
+            page: self.load_page(person, &new_path).await?,
+            links_updated,
+        })
     }
 
     async fn to_move_changes(
@@ -103,25 +93,35 @@ impl Wiki {
 
 fn to_plan(
     index: &Index,
+    drafts: &[PagePath],
     path: &PagePath,
     parent: &PagePath,
     title: Option<&str>,
     position: Option<u32>,
 ) -> ApiResult<MovePlan> {
     let page = index.pages.get(path).ok_or_else(page_not_found)?;
+    page.markdown.as_ref().ok_or_else(not_utf8)?;
     let parent_page = index.pages.get(parent).ok_or_else(page_not_found)?;
     let title = title.filter(|title| *title != page.title);
     let slug = match title {
         Some(title) => to_slug(title, "page"),
         None => path.slug().to_owned(),
     };
-    let new_path = to_free_child(index, parent, &slug, Some(path))?;
+    let new_path = to_free_child(index, drafts, parent, &slug, Some(path))?;
+    let mut moved = index
+        .pages
+        .keys()
+        .filter_map(|old| old.moved(path, &new_path));
+    if moved.any(|new| PagePath::parse(new.as_str()).is_none()) {
+        return Err(ApiError::bad_request(
+            "A page below this one would be nested too deeply there.",
+        ));
+    }
     let to_new_path = |old: &PagePath| old.moved(path, &new_path).unwrap_or_else(|| old.clone());
 
     let mut texts = BTreeMap::new();
     let mut links_updated = 0;
     for (old, entry) in &index.pages {
-        // Text that is not UTF-8 moves as it is.
         let Some(markdown) = &entry.markdown else {
             continue;
         };

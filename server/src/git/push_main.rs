@@ -7,12 +7,10 @@ use super::{Git, command::stderr_of};
 #[derive(Debug)]
 pub enum Push {
     Done,
-    /// Someone else pushed first.
     Behind,
     Failed(String),
 }
 
-/// Pushes `commit` to `main`, never by force.
 pub async fn push_main(git: &Git, commit: &str) -> Result<Push> {
     let refspec = format!("{commit}:refs/heads/main");
     let output = git

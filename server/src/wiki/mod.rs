@@ -7,19 +7,23 @@ mod drafts;
 mod history;
 mod land;
 mod move_page;
+mod open_docs;
 mod read;
 mod save_page;
 mod uploads;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs::File,
     path::PathBuf,
     sync::{Arc, RwLock},
 };
 
-use anyhow::{Context, Result};
-use tokio::sync::{Mutex, Notify};
+use anyhow::Result;
+use tokio::{
+    sync::{Mutex, Notify},
+    task::JoinHandle,
+};
 
 pub use attachment_type::AttachmentType;
 pub use draft_key::{DraftKey, DraftTarget};
@@ -27,12 +31,11 @@ pub use uploads::Attachment;
 
 use crate::{
     config::Config,
-    git::{Git, load_config, open_clone},
+    git::{Git, checkout_main, load_config},
     identity::Identity,
     pages::Index,
 };
 
-/// The wiki: a clone of the docs repository and the only code that writes to it.
 #[derive(Clone)]
 pub struct Wiki(Arc<Inner>);
 
@@ -42,17 +45,10 @@ struct Inner {
     repo_url: Option<String>,
     index: RwLock<Arc<Index>>,
     fetches: RwLock<FetchStatus>,
-    /// Held by whatever changes `main`, a draft ref or the working tree.
     writing: Mutex<()>,
-    /// Held while draft branches travel, so that a fetch cannot prune a branch
-    /// a push has just made. Never needed by a save.
-    syncing_drafts: Mutex<()>,
+    fetching: Mutex<Option<JoinHandle<Result<String>>>>,
     drafts_changed: Notify,
-    /// Held while an upload takes its name. Caches the blob of each upload.
     uploads: Mutex<HashMap<PathBuf, String>>,
-    /// Draft commits whose uploads are already on disk.
-    restored: Mutex<HashSet<String>>,
-    /// Keeps a second server off this clone.
     _lock: File,
 }
 
@@ -63,13 +59,8 @@ struct FetchStatus {
 }
 
 impl Wiki {
-    /// Opens the clone, or makes it. Works offline once a clone exists.
     pub async fn open(config: &Config) -> Result<Self> {
-        let git = open_clone(&config.docs_dir, config.docs_remote.as_deref()).await?;
-        let lock = File::create(git.state_dir().join("server.lock"))?;
-        lock.try_lock()
-            .context("another wiki server is using this clone")?;
-        remove_stale_locks(&git)?;
+        let (git, lock) = open_docs::open_docs(config).await?;
         let tmp = git.state_dir().join("tmp");
         if tmp.exists() {
             std::fs::remove_dir_all(&tmp)?;
@@ -78,6 +69,8 @@ impl Wiki {
 
         let identity = Identity::load(config.identity, &git).await?;
         let origin = load_config(&git, "remote.origin.url").await?;
+        // A host crash can empty files Git believes it wrote.
+        checkout_main(&git, "refs/heads/main").await?;
         let head = git
             .call(["rev-parse", "--verify", "refs/heads/main^{commit}"])
             .text()
@@ -89,15 +82,13 @@ impl Wiki {
             index: RwLock::new(Arc::new(index)),
             fetches: RwLock::default(),
             writing: Mutex::default(),
-            syncing_drafts: Mutex::default(),
+            fetching: Mutex::default(),
             drafts_changed: Notify::new(),
             uploads: Mutex::default(),
-            restored: Mutex::default(),
             _lock: lock,
             git,
         }));
         wiki.refresh().await;
-        wiki.restore_uploads().await?;
         Ok(wiki)
     }
 
@@ -118,37 +109,6 @@ impl Wiki {
     }
 }
 
-/// A server that died mid-write leaves Git's lock files behind. Nothing else
-/// uses this clone, so none of them can belong to a running process.
-fn remove_stale_locks(git: &Git) -> Result<()> {
-    let git_dir = git.work_tree().join(".git");
-    let mut locks: Vec<PathBuf> = ["index.lock", "HEAD.lock", "packed-refs.lock", "config.lock"]
-        .iter()
-        .map(|name| git_dir.join(name))
-        .filter(|lock| lock.exists())
-        .collect();
-    let mut folders = vec![git_dir.join("refs")];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder)? {
-            let path = entry?.path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path
-                .extension()
-                .is_some_and(|extension| extension == "lock")
-            {
-                locks.push(path);
-            }
-        }
-    }
-    for lock in locks {
-        tracing::warn!("removing a stale Git lock: {}", lock.display());
-        std::fs::remove_file(lock)?;
-    }
-    Ok(())
-}
-
-/// The `https` address of a GitHub remote, without any credentials.
 fn to_github_url(remote: &str) -> Option<String> {
     let path = match remote.split_once("://") {
         Some((_, rest)) => {

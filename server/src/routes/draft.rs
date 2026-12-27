@@ -10,7 +10,6 @@ use crate::{
     wiki::{DraftKey, DraftTarget, Wiki},
 };
 
-/// Exactly one of the two is given.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftQuery {

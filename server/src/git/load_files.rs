@@ -10,8 +10,6 @@ pub struct TreeFile {
     pub blob: String,
 }
 
-/// Every regular file under `folder` in a commit, keyed by path. An empty
-/// `folder` means the whole tree.
 pub async fn load_files(
     git: &Git,
     commit: &str,
@@ -24,7 +22,6 @@ pub async fn load_files(
     let listing = git.call(args).bytes().await?;
     let mut files = BTreeMap::new();
     for entry in listing.split(|byte| *byte == 0).filter(|e| !e.is_empty()) {
-        // A name that is not UTF-8 cannot be a page or be linked to.
         let Ok(entry) = std::str::from_utf8(entry) else {
             continue;
         };

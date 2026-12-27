@@ -1,5 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 
@@ -8,24 +6,19 @@ use crate::{
     api_types::{Draft, DraftList, DraftSummary, SaveDraftRequest},
     error::{ApiError, ApiResult},
     git::{
-        RefUpdate, Signature, find_commit_with_blob, load_objects, load_refs, update_refs,
+        Change, RefUpdate, Signature, find_commit_with_blob, load_objects, load_refs, update_refs,
         write_commit,
     },
     identity::Person,
     pages::{PagePath, is_within, parse_front_matter, rewrite_links},
 };
 
-/// Drafts not yet pushed. Removed once the remote has them.
-const LOCAL: &str = "refs/heads/drafts/";
-/// Drafts the remote has.
-const PUSHED: &str = "refs/remotes/origin/drafts/";
-/// Drafts discarded here whose branch the remote may still have.
-const DISCARDED: &str = "refs/wiki/discarded/";
+pub(super) const DRAFTS: &str = "refs/heads/drafts/";
+pub(super) const PUSHED_DRAFTS: &str = "refs/remotes/origin/drafts/";
 
 const BASE_BLOB: &str = "Wiki-Base-Blob: ";
 const PARENT: &str = "Wiki-Parent: /";
 
-/// What a draft's commit holds.
 struct DraftCommit {
     markdown: String,
     base_blob: Option<String>,
@@ -33,55 +26,12 @@ struct DraftCommit {
     author: Signature,
 }
 
-/// Every draft ref, by draft name.
-#[derive(Debug, Default)]
-pub(super) struct DraftRefs {
-    pub local: BTreeMap<String, String>,
-    pub pushed: BTreeMap<String, String>,
-    pub discarded: BTreeMap<String, String>,
-}
-
-impl DraftRefs {
-    fn commit(&self, name: &str) -> Option<&String> {
-        let pushed = || self.pushed.get(name);
-        let discarded = self.discarded.contains_key(name);
-        self.local
-            .get(name)
-            .or_else(|| pushed().filter(|_| !discarded))
-    }
-
-    /// Drafts that exist, each with its commit.
-    pub fn live(&self) -> Vec<(DraftKey, &String)> {
-        let names: BTreeSet<&String> = self.local.keys().chain(self.pushed.keys()).collect();
-        names
-            .into_iter()
-            .filter_map(|name| Some((DraftKey::from_name(name)?, self.commit(name)?)))
-            .collect()
-    }
-
-    pub fn delete_local(name: &str, commit: &str) -> RefUpdate {
-        RefUpdate::Delete {
-            name: format!("{LOCAL}{name}"),
-            commit: commit.to_owned(),
-        }
-    }
-
-    pub fn delete_discarded(name: &str, commit: &str) -> RefUpdate {
-        RefUpdate::Delete {
-            name: format!("{DISCARDED}{name}"),
-            commit: commit.to_owned(),
-        }
-    }
-}
-
 impl Wiki {
-    /// The person's drafts, newest first.
     pub async fn load_draft_list(&self, person: &Person) -> ApiResult<DraftList> {
-        let refs = self.load_draft_refs(&person.slug).await?;
         let index = self.index();
         let mut drafts = Vec::new();
-        for (key, commit) in refs.live() {
-            let (_, draft) = self.load_draft_commit(&key, commit).await?;
+        for (key, commit) in self.find_drafts(&person.slug).await? {
+            let (_, draft) = self.load_draft_commit(&key, &commit).await?;
             let title = parse_front_matter(&draft.markdown).title;
             let (path, draft_id, page_title) = match &key.target {
                 DraftTarget::Page(path) => (
@@ -103,22 +53,21 @@ impl Wiki {
     }
 
     pub async fn load_draft(&self, key: &DraftKey) -> Result<Option<Draft>> {
-        let name = key.name();
-        let refs = self.load_draft_refs(&name).await?;
-        let Some(commit) = refs.commit(&name) else {
+        let Some(commit) = self.find_draft(key).await? else {
             return Ok(None);
         };
-        let (_, draft) = self.load_draft_commit(key, commit).await?;
+        let pushed_name = format!("{PUSHED_DRAFTS}{}", key.name());
+        let pushed = load_refs(self.git(), &pushed_name).await?;
+        let (_, draft) = self.load_draft_commit(key, &commit).await?;
         Ok(Some(Draft {
             markdown: draft.markdown,
             base_blob: draft.base_blob,
             parent: draft.parent.map(|parent| parent.as_str().to_owned()),
             saved_at: draft.author.at.to_string(),
-            pushed: refs.pushed.get(&name) == Some(commit),
+            pushed: pushed.get(&pushed_name) == Some(&commit),
         }))
     }
 
-    /// Replaces the person's draft. Returns when it was saved.
     pub async fn save_draft(
         &self,
         person: &Person,
@@ -128,7 +77,6 @@ impl Wiki {
         if let Some(blob) = &request.base_blob {
             check_sha(blob)?;
         }
-        // Git keeps whole seconds.
         let now = Timestamp::from_second(Timestamp::now().as_second());
         let now = now.map_err(anyhow::Error::from)?;
         let draft = DraftCommit {
@@ -149,7 +97,6 @@ impl Wiki {
         Ok(now.to_string())
     }
 
-    /// Removes the person's draft and its uploads.
     pub async fn discard_draft(&self, key: &DraftKey) -> ApiResult<()> {
         let _writing = self.0.writing.lock().await;
         self.remove_draft(key).await?;
@@ -157,30 +104,18 @@ impl Wiki {
         Ok(())
     }
 
-    /// Deletes the draft here, and on the remote in the background.
     pub(super) async fn remove_draft(&self, key: &DraftKey) -> Result<()> {
-        let name = key.name();
-        let refs = self.load_draft_refs(&name).await?;
-        let Some(commit) = refs.commit(&name) else {
-            return Ok(());
-        };
-        let mut updates = vec![RefUpdate::Set {
-            name: format!("{DISCARDED}{name}"),
-            commit: commit.clone(),
-        }];
-        if let Some(local) = refs.local.get(&name) {
-            updates.push(DraftRefs::delete_local(&name, local));
+        if let Some(commit) = self.find_draft(key).await? {
+            let name = to_ref(key);
+            update_refs(self.git(), &[RefUpdate::Delete { name, commit }]).await?;
+            self.0.drafts_changed.notify_one();
         }
-        update_refs(self.git(), &updates).await?;
-        self.0.drafts_changed.notify_one();
         Ok(())
     }
 
-    /// Moves everyone's drafts along with the pages they are of.
     pub(super) async fn move_drafts(&self, from: &PagePath, to: &PagePath) -> Result<()> {
-        let refs = self.load_draft_refs("").await?;
-        for (key, commit) in refs.live() {
-            let (_, mut draft) = self.load_draft_commit(&key, commit).await?;
+        for (key, commit) in self.find_drafts("").await? {
+            let (_, mut draft) = self.load_draft_commit(&key, &commit).await?;
             match &key.target {
                 DraftTarget::Page(path) => {
                     let Some(new_path) = path.moved(from, to) else {
@@ -209,26 +144,31 @@ impl Wiki {
         Ok(())
     }
 
-    /// Refs of drafts whose name is `prefix` or below it.
-    pub(super) async fn load_draft_refs(&self, prefix: &str) -> Result<DraftRefs> {
-        let patterns = [LOCAL, PUSHED, DISCARDED].map(|root| format!("{root}{prefix}"));
-        let mut found = DraftRefs::default();
-        for (full_name, commit) in load_refs(self.git(), &patterns).await? {
-            let roots = [
-                (LOCAL, &mut found.local),
-                (PUSHED, &mut found.pushed),
-                (DISCARDED, &mut found.discarded),
-            ];
-            for (root, refs) in roots {
-                if let Some(name) = full_name.strip_prefix(root) {
-                    refs.insert(name.to_owned(), commit.clone());
-                }
-            }
-        }
-        Ok(found)
+    pub(super) async fn load_draft_pages(&self) -> Result<Vec<PagePath>> {
+        let drafts = self.find_drafts("").await?.into_iter();
+        Ok(drafts
+            .filter_map(|(key, _)| match key.target {
+                DraftTarget::Page(path) => Some(path),
+                DraftTarget::New(_) => None,
+            })
+            .collect())
     }
 
-    /// Reads a draft, with the `main` commit it sits on.
+    pub(super) async fn find_drafts(&self, person: &str) -> Result<Vec<(DraftKey, String)>> {
+        let refs = load_refs(self.git(), &format!("{DRAFTS}{person}")).await?;
+        Ok(refs
+            .into_iter()
+            .filter_map(|(name, commit)| {
+                Some((DraftKey::from_name(name.strip_prefix(DRAFTS)?)?, commit))
+            })
+            .collect())
+    }
+
+    async fn find_draft(&self, key: &DraftKey) -> Result<Option<String>> {
+        let name = to_ref(key);
+        Ok(load_refs(self.git(), &name).await?.remove(&name))
+    }
+
     async fn load_draft_commit(
         &self,
         key: &DraftKey,
@@ -264,15 +204,16 @@ impl Wiki {
     }
 
     async fn write_draft(&self, key: &DraftKey, draft: DraftCommit) -> Result<()> {
-        let name = key.name();
-        let refs = self.load_draft_refs(&name).await?;
-        let base = self.find_base(key, &draft, &refs).await?;
+        let base = self.find_base(key, &draft).await?;
         let mut changes = vec![self.put_text(key.file(), &draft.markdown).await?];
         let folder = key.attachments_folder();
-        changes.extend(
-            self.to_upload_changes(key, &draft.markdown, &folder)
-                .await?,
-        );
+        for (name, blob) in self.find_used_uploads(key, &draft.markdown).await? {
+            changes.push(Change::Put {
+                path: format!("{folder}/{}", name.as_str()),
+                mode: "100644".into(),
+                blob,
+            });
+        }
 
         let title = parse_front_matter(&draft.markdown).title;
         let mut message = format!("Draft: {}\n\n", title.as_deref().unwrap_or("Untitled"));
@@ -283,27 +224,18 @@ impl Wiki {
             message.push_str(&format!("{PARENT}{parent}\n"));
         }
         let commit = write_commit(self.git(), &base, &changes, &draft.author, &message).await?;
-        let mut updates = vec![RefUpdate::Set {
-            name: format!("{LOCAL}{name}"),
+        let update = RefUpdate::Set {
+            name: to_ref(key),
             commit: commit.sha,
-        }];
-        if let Some(discarded) = refs.discarded.get(&name) {
-            updates.push(DraftRefs::delete_discarded(&name, discarded));
-        }
-        update_refs(self.git(), &updates).await?;
+        };
+        update_refs(self.git(), &[update]).await?;
         self.0.drafts_changed.notify_one();
         Ok(())
     }
 
-    /// The `main` commit the edit began from.
-    async fn find_base(
-        &self,
-        key: &DraftKey,
-        draft: &DraftCommit,
-        refs: &DraftRefs,
-    ) -> Result<String> {
-        if let Some(commit) = refs.commit(&key.name()) {
-            let (base, previous) = self.load_draft_commit(key, commit).await?;
+    async fn find_base(&self, key: &DraftKey, draft: &DraftCommit) -> Result<String> {
+        if let Some(commit) = self.find_draft(key).await? {
+            let (base, previous) = self.load_draft_commit(key, &commit).await?;
             if previous.base_blob == draft.base_blob {
                 return Ok(base);
             }
@@ -337,7 +269,10 @@ impl Wiki {
     }
 }
 
-/// Where a repository path leads after the page `from` became `to`.
+fn to_ref(key: &DraftKey) -> String {
+    format!("{DRAFTS}{}", key.name())
+}
+
 pub(super) fn to_moved_file(file: &str, from: &PagePath, to: &PagePath) -> String {
     match is_within(file, from.as_str()) {
         true => format!("{to}{}", &file[from.as_str().len()..]),

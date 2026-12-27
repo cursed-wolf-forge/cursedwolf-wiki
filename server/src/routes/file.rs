@@ -9,7 +9,6 @@ use crate::{
     wiki::{DraftKey, DraftTarget, Wiki},
 };
 
-/// Exactly one of `path` and `draftId` is given.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadQuery {

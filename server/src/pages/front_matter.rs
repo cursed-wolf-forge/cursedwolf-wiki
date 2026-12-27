@@ -9,7 +9,6 @@ const MAX_JSON_INTEGER: u64 = (1 << 53) - 1;
 pub struct FrontMatter {
     pub title: Option<String>,
     pub order: Option<i64>,
-    /// Where the page's body starts.
     pub body: usize,
 }
 
@@ -37,8 +36,6 @@ pub fn parse_front_matter(markdown: &str) -> FrontMatter {
     }
 }
 
-/// Changes the title and leaves every other byte alone. `None` when the front
-/// matter is not YAML this can safely edit.
 pub fn set_title(markdown: &str, title: &str) -> Option<String> {
     if parse_front_matter(markdown).title.as_deref() == Some(title) {
         return Some(markdown.to_owned());
@@ -47,7 +44,6 @@ pub fn set_title(markdown: &str, title: &str) -> Option<String> {
     (parse_front_matter(&edited).title.as_deref() == Some(title)).then_some(edited)
 }
 
-/// Like `set_title`, for the order.
 pub fn set_order(markdown: &str, order: i64) -> Option<String> {
     if parse_front_matter(markdown).order == Some(order) {
         return Some(markdown.to_owned());
@@ -106,7 +102,6 @@ fn set_field(markdown: &str, key: &str, value: &str) -> String {
     )
 }
 
-/// The lines of a top-level field, with the indented lines that continue it.
 fn find_field(yaml: &str, key: &str) -> Option<Range<usize>> {
     let mut at = 0;
     let mut found: Option<Range<usize>> = None;

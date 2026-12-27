@@ -24,10 +24,6 @@ const ESCAPED: &AsciiSet = &CONTROLS
     .add(b'|')
     .add(b'*');
 
-/// Points relative links at the same places after files moved. `folder` is
-/// where the page was, `new_folder` where it is now, and `to_new` maps a
-/// repository path to its new one. Only link destinations change. Returns the
-/// text and how many destinations changed.
 pub fn rewrite_links(
     markdown: &str,
     folder: &str,
@@ -78,8 +74,6 @@ fn to_replacement(
     Some(format!("{new_path}{slash}{suffix}"))
 }
 
-/// The repository path a destination leads to, or `None` when it leaves the
-/// repository or stays on the page.
 fn resolve(folder: &str, destination: &str) -> Option<String> {
     let (path, _) = split_suffix(destination);
     if path.is_empty() || path.starts_with("//") || has_scheme(path) {
@@ -127,14 +121,12 @@ fn has_scheme(path: &str) -> bool {
 
 struct Destination {
     range: Range<usize>,
-    /// With escapes and entities resolved.
     text: String,
 }
 
 struct OpenLink {
     start: usize,
     text_end: usize,
-    /// Set for `[text](destination)` only.
     destination: Option<String>,
 }
 
@@ -261,7 +253,6 @@ fn find_destination(text: &str, from: usize, expected: &str) -> Option<Destinati
     })
 }
 
-/// Finds `src` and `href` values inside the tags of raw HTML.
 fn find_html_destinations(text: &str, range: Range<usize>, found: &mut Vec<Destination>) {
     let html = &text[range.clone()];
     let mut at = 0;
@@ -323,7 +314,6 @@ fn skip(text: &str, from: usize, matches: impl Fn(char) -> bool) -> usize {
 mod tests {
     use super::*;
 
-    /// Moves `a/x` to `b/c/x` and rewrites a page at `folder`.
     fn rewrite(markdown: &str, folder: &str) -> (String, usize) {
         let to_new = |path: &str| match super::super::is_within(path, "a/x") {
             true => format!("b/c/x{}", &path[3..]),

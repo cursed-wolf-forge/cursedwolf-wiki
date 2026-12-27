@@ -2,8 +2,6 @@ use anyhow::{Context, Result};
 
 use super::Git;
 
-/// Reads objects by name (`<sha>` or `<commit>:<path>`) in one process. A name
-/// that does not exist gives `None`.
 pub async fn load_objects(git: &Git, names: &[String]) -> Result<Vec<Option<Vec<u8>>>> {
     if names.is_empty() {
         return Ok(Vec::new());

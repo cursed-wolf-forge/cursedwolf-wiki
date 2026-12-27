@@ -1,4 +1,3 @@
-/// What an attachment's bytes say it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttachmentType {
     Image {
@@ -10,7 +9,6 @@ pub enum AttachmentType {
 }
 
 impl AttachmentType {
-    /// How many leading bytes `detect` needs.
     pub const SAMPLE: u64 = 1024;
 
     pub fn detect(start: &[u8]) -> Self {
@@ -42,7 +40,6 @@ impl AttachmentType {
         Self::Other
     }
 
-    /// The extension the bytes require, when `own` does not already fit them.
     pub fn extension(self, own: &str) -> Option<&'static str> {
         let extension = match self {
             Self::Image { extension, .. } => extension,
@@ -55,7 +52,6 @@ impl AttachmentType {
     }
 }
 
-/// The root element is `svg`, after any declaration, doctype and comments.
 fn is_svg(start: &[u8]) -> bool {
     let text = String::from_utf8_lossy(start);
     let mut rest = text.trim_start_matches('\u{feff}').trim_start();

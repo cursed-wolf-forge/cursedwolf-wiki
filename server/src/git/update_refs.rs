@@ -4,18 +4,10 @@ use super::Git;
 
 #[derive(Debug, Clone)]
 pub enum RefUpdate {
-    Set {
-        name: String,
-        commit: String,
-    },
-    /// Deletes the ref only while it still points at `commit`.
-    Delete {
-        name: String,
-        commit: String,
-    },
+    Set { name: String, commit: String },
+    Delete { name: String, commit: String },
 }
 
-/// Applies all the updates or none.
 pub async fn update_refs(git: &Git, updates: &[RefUpdate]) -> Result<()> {
     if updates.is_empty() {
         return Ok(());

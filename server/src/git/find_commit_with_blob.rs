@@ -2,7 +2,6 @@ use anyhow::Result;
 
 use super::Git;
 
-/// The commit on `main` that gave `file` the content `blob`.
 pub async fn find_commit_with_blob(git: &Git, file: &str, blob: &str) -> Result<Option<String>> {
     let find = format!("--find-object={blob}");
     let output = git

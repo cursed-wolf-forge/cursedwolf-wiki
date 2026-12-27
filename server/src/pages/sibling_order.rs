@@ -1,6 +1,5 @@
 use super::PagePath;
 
-/// What siblings sort by: numbered pages first, then by title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiblingKey {
     pub order: Option<i64>,
@@ -31,8 +30,6 @@ impl Ord for SiblingKey {
     }
 }
 
-/// The numbers to change so that `moved` sorts at `position` among `siblings`,
-/// which are already sorted. Returns the path and new number of each page.
 pub fn to_new_orders(
     siblings: &[SiblingKey],
     moved: &SiblingKey,
@@ -46,8 +43,6 @@ pub fn to_new_orders(
     let mut previous: Option<SiblingKey> = None;
     for (index, page) in wanted.into_iter().enumerate() {
         let follows = previous.as_ref().is_none_or(|previous| *previous < page);
-        // Pages after the moved one may stay unnumbered; pages before it may not,
-        // because an unnumbered page sorts after every numbered one.
         let may_be_unnumbered = index > position;
         if follows && (page.order.is_some() || may_be_unnumbered) {
             previous = Some(page);

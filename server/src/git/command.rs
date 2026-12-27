@@ -2,32 +2,43 @@ use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
     process::{Output, Stdio},
+    sync::Arc,
     time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
-use tokio::{io::AsyncWriteExt, process::Command};
+use tokio::{
+    io::AsyncWriteExt,
+    process::Command,
+    sync::{RwLock, RwLockWriteGuard},
+};
 
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The server's clone, and the only way this program starts Git.
 #[derive(Debug, Clone)]
 pub struct Git {
     work_tree: PathBuf,
+    running: Arc<RwLock<()>>,
 }
 
 impl Git {
     pub fn new(work_tree: PathBuf) -> Self {
-        Self { work_tree }
+        Self {
+            work_tree,
+            running: Arc::default(),
+        }
     }
 
     pub fn work_tree(&self) -> &Path {
         &self.work_tree
     }
 
-    /// Server state that must live beside the clone but outside its tree.
     pub fn state_dir(&self) -> PathBuf {
         self.work_tree.join(".git").join("wiki")
+    }
+
+    pub async fn pause(&self, wait: Duration) -> Option<RwLockWriteGuard<'_, ()>> {
+        tokio::time::timeout(wait, self.running.write()).await.ok()
     }
 
     pub fn call<I, S>(&self, args: I) -> GitCall
@@ -41,10 +52,9 @@ impl Git {
             .env("GIT_DIR", self.work_tree.join(".git"))
             .env("GIT_WORK_TREE", &self.work_tree)
             .args(args);
-        GitCall::new(command)
+        GitCall::new(command, self.running.clone())
     }
 
-    /// Git without a repository, for cloning.
     pub fn bare_call<I, S>(args: I) -> GitCall
     where
         I: IntoIterator<Item = S>,
@@ -52,7 +62,7 @@ impl Git {
     {
         let mut command = base_command();
         command.args(args);
-        GitCall::new(command)
+        GitCall::new(command, Arc::default())
     }
 }
 
@@ -60,14 +70,16 @@ pub struct GitCall {
     command: Command,
     stdin: Option<Vec<u8>>,
     timeout: Duration,
+    running: Arc<RwLock<()>>,
 }
 
 impl GitCall {
-    fn new(command: Command) -> Self {
+    fn new(command: Command, running: Arc<RwLock<()>>) -> Self {
         Self {
             command,
             stdin: None,
             timeout: LOCAL_TIMEOUT,
+            running,
         }
     }
 
@@ -91,12 +103,6 @@ impl GitCall {
         self
     }
 
-    pub fn args(mut self, args: impl IntoIterator<Item = String>) -> Self {
-        self.command.args(args);
-        self
-    }
-
-    /// Adds arguments naming files in `folder`.
     pub fn args_in<const N: usize>(mut self, folder: &Path, names: [&str; N]) -> Self {
         self.command
             .args(names.map(|name| folder.join(name).into_os_string()));
@@ -108,9 +114,9 @@ impl GitCall {
         self
     }
 
-    /// Runs to the end whatever the exit code.
     pub async fn output(mut self) -> Result<Output> {
         let name = self.name();
+        let _running = self.running.read().await;
         self.command.stdin(match self.stdin {
             Some(_) => Stdio::piped(),
             None => Stdio::null(),
@@ -133,7 +139,6 @@ impl GitCall {
             .with_context(|| format!("git {name} could not be run"))
     }
 
-    /// Runs and fails on a non-zero exit code.
     pub async fn bytes(self) -> Result<Vec<u8>> {
         let name = self.name();
         let output = self.output().await?;
@@ -157,7 +162,6 @@ impl GitCall {
     }
 }
 
-/// Git's own explanation on one line, without credentials from any URL in it.
 pub fn stderr_of(output: &Output) -> String {
     let text = String::from_utf8_lossy(&output.stderr);
     let words: Vec<String> = text.split_whitespace().map(without_credentials).collect();

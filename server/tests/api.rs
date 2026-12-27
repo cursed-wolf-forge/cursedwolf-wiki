@@ -112,7 +112,6 @@ async fn a_push_that_loses_a_race_is_redone_on_the_newer_main() {
     let winner = test.remote(&["rev-parse", "main"]);
     test.remote(&["update-ref", "refs/heads/main", &start]);
     test.remote(&["update-ref", "refs/keep", &winner]);
-    // The first push finds that the other commit has just arrived.
     test.set_pre_receive_hook(&format!(
         "test -e raced && exit 0\n\
          touch raced\n\
@@ -233,7 +232,7 @@ async fn drafts_live_on_their_own_branch_and_never_touch_main() {
             .await
             .ok();
     }
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     assert_eq!(
         test.remote_file(branch, "a/b/README.md"),
         page("B", "second")
@@ -261,7 +260,7 @@ async fn drafts_live_on_their_own_branch_and_never_touch_main() {
     assert_eq!(gone.status, StatusCode::NO_CONTENT);
     let list = test.get("kit", "/api/drafts").await.ok();
     assert_eq!(list["drafts"], json!([]));
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     assert_eq!(test.remote(&["for-each-ref", "refs/heads/drafts"]), "");
     assert_eq!(test.remote(&["rev-parse", "main"]), main);
 }
@@ -277,7 +276,7 @@ async fn a_draft_sits_on_the_commit_its_edit_began_from() {
     test.write(Method::PUT, "kit", "/api/draft?path=", body)
         .await
         .ok();
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     assert_eq!(
         test.remote(&["rev-parse", "drafts/kit-example-com/_home~1"]),
         began
@@ -296,7 +295,7 @@ async fn saving_deletes_the_draft_and_commits_its_upload() {
     test.write(Method::PUT, "kit", "/api/draft?path=", body.clone())
         .await
         .ok();
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     assert_eq!(
         test.remote(&[
             "ls-tree",
@@ -316,7 +315,7 @@ async fn saving_deletes_the_draft_and_commits_its_upload() {
         .await
         .ok();
     assert_eq!(saved["page"]["draft"], json!(null));
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     assert_eq!(test.remote(&["for-each-ref", "refs/heads/drafts"]), "");
     assert_eq!(
         test.remote(&["ls-tree", "-r", "--name-only", "main"]),
@@ -349,7 +348,7 @@ async fn a_new_page_takes_its_draft_uploads_along() {
     test.write(Method::PUT, "kit", "/api/draft?draftId=Id-1", draft)
         .await
         .ok();
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     let branch = "drafts/kit-example-com/_new__Id-1";
     assert!(
         test.remote(&["ls-tree", "-r", "--name-only", branch])
@@ -368,7 +367,7 @@ async fn a_new_page_takes_its_draft_uploads_along() {
         .await
         .ok();
     assert_eq!(created["path"], "trip");
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
     assert_eq!(
         test.remote(&["ls-tree", "-r", "--name-only", "main"]),
         "README.md\ntrip/README.md\ntrip/_files/map.svg"
@@ -410,7 +409,7 @@ async fn unpushed_drafts_and_uploads_survive_a_restart_and_a_lost_disk() {
     let current = test.get("kit", "/api/page?path=").await.ok();
     assert_eq!(current["draft"]["markdown"], text);
     assert_eq!(current["draft"]["pushed"], false);
-    test.wiki.push_changed_drafts().await.unwrap();
+    test.wiki.push_drafts().await.unwrap();
 
     let folder = test.stop();
     std::fs::rename(folder.path().join("clone"), folder.path().join("lost")).unwrap();
@@ -943,4 +942,323 @@ async fn a_repository_the_server_did_not_clone_is_refused_untouched() {
             .unwrap()
             .contains("another wiki server")
     );
+}
+
+#[tokio::test]
+async fn a_page_that_is_not_utf8_cannot_be_opened_or_erased() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "x"))]).await;
+    let latin = b"---\ntitle: A\n---\n\ncaf\xe9\n";
+    test.commit_outside(&[("a/README.md", latin)]);
+    test.wiki.refresh().await;
+    let before = test.remote(&["rev-parse", "main"]);
+    test.get("kit", "/api/page?path=a")
+        .await
+        .error(422, "NOT_UTF8");
+    let blob = test.remote(&["rev-parse", "main:a/README.md"]);
+    let sha = format!("/api/version?path=a&sha={before}");
+    test.get("kit", &sha).await.error(422, "NOT_UTF8");
+    for base in [blob, "0".repeat(40)] {
+        let body = json!({ "markdown": page("A", "typed"), "baseBlob": base });
+        test.write(Method::PUT, "kit", "/api/page?path=a", body)
+            .await
+            .error(422, "NOT_UTF8");
+    }
+    let body = json!({ "parent": "", "title": "B" });
+    test.write(Method::POST, "kit", "/api/page/move?path=a", body)
+        .await
+        .error(422, "NOT_UTF8");
+    assert_eq!(test.remote(&["rev-parse", "main"]), before);
+}
+
+#[tokio::test]
+async fn an_upload_never_replaces_a_file_that_arrived_first() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "one\n\ntwo\n\nthree"))]).await;
+    let blob = test.blob("").await;
+    test.upload("kit", "/api/file?path=&name=a.txt", b"mine")
+        .await
+        .ok();
+    let theirs = page("Home", "[theirs](_files/a.txt)\n\ntwo\n\nthree");
+    test.commit_outside(&[("README.md", theirs.as_str()), ("_files/a.txt", "theirs")]);
+    let mine = page("Home", "one\n\ntwo\n\n[mine](_files/a.txt)");
+    let body = json!({ "markdown": mine, "baseBlob": blob });
+    let reply = test
+        .write(Method::PUT, "kit", "/api/page?path=", body)
+        .await
+        .ok();
+    assert_eq!(reply["merged"], true);
+    assert_eq!(
+        test.remote_file("main", "README.md"),
+        page(
+            "Home",
+            "[theirs](_files/a.txt)\n\ntwo\n\n[mine](_files/a-2.txt)"
+        )
+    );
+    assert_eq!(test.remote_file("main", "_files/a.txt"), "theirs");
+    assert_eq!(test.remote_file("main", "_files/a-2.txt"), "mine");
+}
+
+#[tokio::test]
+async fn an_unused_upload_does_not_take_over_links_to_a_newer_file() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "x"))]).await;
+    test.upload("kit", "/api/file?path=&name=a.txt", b"mine")
+        .await
+        .ok();
+    let theirs = page("Home", "[theirs](_files/a.txt)");
+    test.commit_outside(&[("README.md", theirs.as_str()), ("_files/a.txt", "theirs")]);
+    test.wiki.refresh().await;
+    let edited = theirs.replace("Home", "House");
+    let body = json!({ "markdown": edited, "baseBlob": test.blob("").await });
+    test.write(Method::PUT, "kit", "/api/page?path=", body)
+        .await
+        .ok();
+    assert_eq!(test.remote_file("main", "README.md"), edited);
+    assert_eq!(test.remote_file("main", "_files/a.txt"), "theirs");
+}
+
+#[tokio::test]
+async fn pages_never_land_on_the_draft_of_a_deleted_page() {
+    let test = TestWiki::start(&[
+        ("README.md", &page("Home", "x")),
+        ("a/README.md", &page("A", "x")),
+        ("tea/README.md", &page("Tea", "x")),
+        ("tea/oolong/README.md", &page("Oolong", "x")),
+    ])
+    .await;
+    for path in ["a", "tea/oolong"] {
+        let body =
+            json!({ "markdown": format!("unsaved {path}"), "baseBlob": test.blob(path).await });
+        let uri = format!("/api/draft?path={path}");
+        test.write(Method::PUT, "kit", &uri, body).await.ok();
+    }
+    test.write(Method::DELETE, "sam", "/api/page?path=tea", json!(null))
+        .await
+        .ok();
+    let body = json!({ "parent": "", "title": "Tea", "markdown": "" });
+    let created = test
+        .write(Method::POST, "sam", "/api/page", body)
+        .await
+        .ok();
+    assert_eq!(created["path"], "tea-2");
+    let body = json!({ "parent": "", "title": "Tea" });
+    let moved = test
+        .write(Method::POST, "kit", "/api/page/move?path=a", body)
+        .await
+        .ok();
+    assert_eq!(moved["page"]["path"], "tea-3");
+    assert_eq!(moved["page"]["draft"]["markdown"], "unsaved a");
+    let kept = test.get("kit", "/api/draft?path=tea/oolong").await.ok();
+    assert_eq!(kept["markdown"], "unsaved tea/oolong");
+}
+
+#[tokio::test]
+async fn a_discarded_draft_never_returns() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "x"))]).await;
+    let body = json!({ "markdown": "mine", "baseBlob": test.blob("").await });
+    test.write(Method::PUT, "kit", "/api/draft?path=", body)
+        .await
+        .ok();
+    test.wiki.push_drafts().await.unwrap();
+    // As after a push whose reply was lost.
+    let tracking = "refs/remotes/origin/drafts/kit-example-com/_home";
+    test.clone_git(&["update-ref", "-d", tracking]);
+    let current = test.get("kit", "/api/page?path=").await.ok();
+    assert_eq!(current["draft"]["pushed"], false);
+    let gone = test
+        .write(Method::DELETE, "kit", "/api/draft?path=", json!(null))
+        .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT);
+    test.wiki.push_drafts().await.unwrap();
+    assert_eq!(test.remote(&["for-each-ref", "refs/heads/drafts"]), "");
+    let folder = test.stop();
+    std::fs::rename(folder.path().join("clone"), folder.path().join("lost")).unwrap();
+    let test = TestWiki::open(folder, IdentitySource::Tailscale).await;
+    let current = test.get("kit", "/api/page?path=").await.ok();
+    assert_eq!(current["draft"], json!(null));
+}
+
+#[tokio::test]
+async fn pushing_drafts_deletes_nothing_but_discarded_drafts() {
+    let setup = TestWiki::start(&[("README.md", &page("Home", "x"))]).await;
+    for branch in [
+        "feature",
+        "drafts-old",
+        "drafts/hand-made",
+        "drafts/kit-example-com/_home",
+    ] {
+        setup.remote(&["branch", branch, "main"]);
+    }
+    setup.remote(&["tag", "v1", "main"]);
+    let before = setup.remote(&["for-each-ref"]);
+    let folder = setup.stop();
+    std::fs::rename(folder.path().join("clone"), folder.path().join("lost")).unwrap();
+
+    let test = TestWiki::open(folder, IdentitySource::Tailscale).await;
+    test.wiki.push_drafts().await.unwrap();
+    assert_eq!(test.remote(&["for-each-ref"]), before);
+    let gone = test
+        .write(Method::DELETE, "kit", "/api/draft?path=", json!(null))
+        .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT);
+    test.wiki.push_drafts().await.unwrap();
+    let after = test.remote(&["for-each-ref"]);
+    let kept: Vec<&str> = before
+        .lines()
+        .filter(|line| !line.ends_with("drafts/kit-example-com/_home"))
+        .collect();
+    assert_eq!(after.lines().collect::<Vec<_>>(), kept);
+}
+
+#[tokio::test]
+async fn a_clone_without_its_drafts_restored_is_never_used() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "x"))]).await;
+    test.remote(&["branch", "drafts/kit-example-com/_home", "main"]);
+    test.clone_git(&["config", "--unset", "wiki.draftsRestored"]);
+    let folder = test.stop();
+    let mut config = Config {
+        docs_dir: folder.path().join("clone"),
+        docs_remote: None,
+        bind: "127.0.0.1:0".parse().unwrap(),
+        identity: IdentitySource::Tailscale,
+    };
+    assert!(Wiki::open(&config).await.is_err());
+
+    // A server killed while cloning leaves this folder.
+    let unfinished = folder.path().join("fresh.cloning");
+    std::fs::create_dir_all(unfinished.join(".git")).unwrap();
+    std::fs::write(unfinished.join(".git/half"), "x").unwrap();
+    config.docs_dir = folder.path().join("fresh");
+    let remote = folder.path().join("remote.git");
+    config.docs_remote = Some(remote.to_str().unwrap().to_owned());
+    let wiki = Wiki::open(&config).await.unwrap();
+    assert!(!unfinished.exists());
+    wiki.push_drafts().await.unwrap();
+    drop(wiki);
+    let branch = remote.join("refs/heads/drafts/kit-example-com/_home");
+    assert!(branch.exists());
+
+    config.docs_remote = Some(folder.path().join("outside").to_str().unwrap().to_owned());
+    assert!(Wiki::open(&config).await.is_err());
+}
+
+#[tokio::test]
+async fn files_left_by_a_killed_git_block_nothing() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "old"))]).await;
+    let git_dir = test.folder.path().join("clone/.git");
+    let leftovers = [
+        "config.lock",
+        "index.lock",
+        "packed-refs.lock",
+        "packed-refs.new",
+        "refs/heads/main.lock",
+        "refs/remotes/origin/main.lock",
+        "objects/pack/tmp_pack_x",
+        "objects/tmp_obj_x",
+    ];
+    let leave = || {
+        for name in leftovers {
+            std::fs::write(git_dir.join(name), "").unwrap();
+        }
+    };
+    leave();
+    test.commit_outside(&[("_files/x.txt", "x")]);
+    let body = json!({ "markdown": page("Home", "new"), "baseBlob": test.blob("").await });
+    test.write(Method::PUT, "kit", "/api/page?path=", body)
+        .await
+        .ok();
+    assert_eq!(test.clone_git(&["status", "--porcelain"]), "");
+    assert_eq!(
+        test.clone_git(&["rev-parse", "main"]),
+        test.remote(&["rev-parse", "main"])
+    );
+
+    leave();
+    let test = TestWiki::open(test.stop(), IdentitySource::Tailscale).await;
+    for name in leftovers {
+        assert!(!git_dir.join(name).exists(), "{name}");
+    }
+    assert_eq!(test.get("kit", "/files/_files/x.txt").await.bytes, b"x");
+}
+
+#[tokio::test]
+async fn two_branches_may_rename_one_page_differently() {
+    let test = TestWiki::start(&[
+        ("README.md", &page("Home", "x")),
+        ("a/README.md", &page("A", &"text ".repeat(50))),
+    ])
+    .await;
+    test.outside_git(&["checkout", "-q", "-b", "other"]);
+    test.outside_git(&["mv", "a", "b"]);
+    test.outside_git(&["commit", "-q", "-m", "a to b"]);
+    test.outside_git(&["checkout", "-q", "main"]);
+    test.outside_git(&["mv", "a", "c"]);
+    test.outside_git(&["commit", "-q", "-m", "a to c"]);
+    test.outside_git(&["merge", "-q", "-s", "ours", "-m", "merge", "other"]);
+    test.outside_git(&["checkout", "other", "--", "b"]);
+    test.outside_git(&["commit", "-q", "--amend", "-m", "merge"]);
+    test.outside_git(&["push", "-q", "origin", "main"]);
+    test.wiki.refresh().await;
+    let test = TestWiki::open(test.stop(), IdentitySource::Tailscale).await;
+    for path in ["b", "c"] {
+        let found = test
+            .get("kit", &format!("/api/page?path={path}"))
+            .await
+            .ok();
+        assert_eq!(found["updatedBy"], "Robin");
+    }
+}
+
+#[tokio::test]
+async fn a_save_answers_while_a_slow_fetch_goes_on() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "old"))]).await;
+    let blob = test.blob("").await;
+    let slow = "sleep 24; git-upload-pack";
+    test.clone_git(&["config", "remote.origin.uploadpack", slow]);
+    let body = json!({ "markdown": page("Home", "new"), "baseBlob": blob });
+    test.write(Method::PUT, "kit", "/api/page?path=", body.clone())
+        .await
+        .error(503, "PUSH_FAILED");
+    test.write(Method::PUT, "kit", "/api/page?path=", body)
+        .await
+        .ok();
+    assert_eq!(test.remote_file("main", "README.md"), page("Home", "new"));
+}
+
+#[tokio::test]
+async fn the_longest_page_path_can_hold_a_draft_and_an_upload() {
+    let path = format!("{}/{}", "a".repeat(124), "b".repeat(124));
+    let test = TestWiki::start(&[
+        ("README.md", &page("Home", "x")),
+        ("c/README.md", &page("C", "x")),
+        (&format!("{path}/README.md"), &page("Long", "x")),
+        (
+            &format!("{}/README.md", "a".repeat(124)),
+            &page("Parent", "x"),
+        ),
+    ])
+    .await;
+    let upload = format!("/api/file?path={path}&name=a.txt");
+    test.upload("kit", &upload, b"hi").await.ok();
+    let text = page("Long", "[a](_files/a.txt)");
+    let body = json!({ "markdown": text, "baseBlob": test.blob(&path).await });
+    let uri = format!("/api/draft?path={path}");
+    test.write(Method::PUT, "kit", &uri, body.clone())
+        .await
+        .ok();
+    test.wiki.push_drafts().await.unwrap();
+    let uri = format!("/api/page?path={path}");
+    test.write(Method::PUT, "kit", &uri, body).await.ok();
+    assert_eq!(
+        test.remote_file("main", &format!("{path}/_files/a.txt")),
+        "hi"
+    );
+    let uri = format!("/api/page/move?path={}", "a".repeat(124));
+    test.write(Method::POST, "kit", &uri, json!({ "parent": "c" }))
+        .await
+        .error(400, "BAD_REQUEST");
+}
+
+#[tokio::test]
+async fn git_flushes_what_it_commits_to_the_disk() {
+    let test = TestWiki::start(&[("README.md", &page("Home", "x"))]).await;
+    assert_eq!(test.clone_git(&["config", "core.fsync"]), "added,reference");
 }

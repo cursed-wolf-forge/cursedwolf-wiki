@@ -9,11 +9,9 @@ use jiff::Timestamp;
 use super::{PagePath, SiblingKey, is_within, parse_front_matter};
 use crate::git::{Git, TreeFile, is_ancestor, load_files, load_log, load_objects};
 
-/// Everything known about one commit of `main`. Never changed once built.
 #[derive(Debug)]
 pub struct Index {
     pub head: String,
-    /// Every file in the repository.
     pub files: BTreeMap<String, TreeFile>,
     pub pages: BTreeMap<PagePath, PageEntry>,
 }
@@ -23,7 +21,6 @@ pub struct PageEntry {
     pub title: String,
     pub order: Option<i64>,
     pub empty: bool,
-    /// `None` when the file is not UTF-8.
     pub markdown: Option<Arc<str>>,
     pub blob: String,
     pub updated_at: String,
@@ -31,7 +28,6 @@ pub struct PageEntry {
 }
 
 impl Index {
-    /// Reads a commit, reusing what `previous` already knows.
     pub async fn load(git: &Git, head: &str, previous: Option<&Index>) -> Result<Self> {
         let files = load_files(git, head, "").await?;
         let paths: Vec<(PagePath, &str)> = files
@@ -81,7 +77,6 @@ impl Index {
         })
     }
 
-    /// Whether anything is at or below a folder path, whatever its case.
     pub fn is_taken(&self, folder: &str) -> bool {
         self.files
             .keys()
@@ -111,13 +106,11 @@ impl Index {
 
 type LastEdit = (String, String);
 
-/// Who last changed each page and when. A rename that kept the content is not a
-/// change. Reads only the commits `previous` has not seen, when it can.
 async fn load_last_edits<'a>(
     git: &Git,
     head: &str,
     previous: Option<&Index>,
-    pages: impl Iterator<Item = &'a PagePath>,
+    pages: impl Iterator<Item = &'a PagePath> + Clone,
 ) -> Result<HashMap<PagePath, LastEdit>> {
     let previous = match previous {
         Some(index) if is_ancestor(git, &index.head, head).await? => Some(index),
@@ -127,10 +120,16 @@ async fn load_last_edits<'a>(
         Some(index) => format!("{}..{head}", index.head),
         None => head.to_owned(),
     };
-    // From a file's name at the commit being read to the page it is today.
-    let mut unresolved: HashMap<String, PagePath> =
-        pages.map(|page| (page.file(), page.clone())).collect();
-    let mut edits = HashMap::new();
+    let mut unresolved: HashMap<String, PagePath> = pages
+        .clone()
+        .map(|page| (page.file(), page.clone()))
+        .collect();
+    // Git attributes no change to a merge commit, and none to one of two pages
+    // that both began as the same file.
+    let head_edit = load_commit_edit(git, head).await?;
+    let mut edits: HashMap<PagePath, LastEdit> = pages
+        .map(|page| (page.clone(), head_edit.clone()))
+        .collect();
     let log = load_log(git, &range).await?;
     for commit in &log {
         let mut renamed = Vec::new();
@@ -150,20 +149,13 @@ async fn load_last_edits<'a>(
             break;
         }
     }
-    if unresolved.is_empty() {
-        return Ok(edits);
-    }
-    // What is left was last changed before this range, or only by a merge commit.
-    let (at, by) = load_commit_edit(git, head).await?;
     for (file, page) in unresolved {
         let known = previous
             .zip(PagePath::of_file(&file))
             .and_then(|(index, old)| index.pages.get(&old));
-        let edit = match known {
-            Some(entry) => (entry.updated_at.clone(), entry.updated_by.clone()),
-            None => (at.clone(), by.clone()),
-        };
-        edits.insert(page, edit);
+        if let Some(entry) = known {
+            edits.insert(page, (entry.updated_at.clone(), entry.updated_by.clone()));
+        }
     }
     Ok(edits)
 }

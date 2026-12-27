@@ -12,9 +12,7 @@ pub struct Config {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdentitySource {
-    /// Git's own `user.name` and `user.email`.
     Local,
-    /// The headers Tailscale Serve sets.
     Tailscale,
 }
 
