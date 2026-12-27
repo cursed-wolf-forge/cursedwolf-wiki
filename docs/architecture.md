@@ -1,0 +1,140 @@
+# Architecture
+
+A private wiki for two people. Pages are Markdown files in a separate Git
+repository (`cursedwolf-docs`); this repository holds only the app.
+
+- `server/`: Rust (Axum). Owns a clone of the docs repo, serves the API and the
+  built web app from one binary. It is the only process that writes to Git.
+- `web/`: React and TypeScript, built by Vite. Renders and edits Markdown.
+- The app is reachable only over Tailscale. There is no login and no public
+  address.
+
+## Docs repository
+
+A page is a folder with a `README.md`, so GitHub renders it and a move is a
+folder rename. The page path is the folder path.
+
+```text
+README.md                          the wiki home page, path ""
+cooking/README.md                  a top-level page, path "cooking"
+cooking/birria-tacos/README.md     a child page
+cooking/birria-tacos/_files/a.png  that page's attachments
+.wiki/                             app and import metadata, never shown as pages
+```
+
+- Slugs match `^[a-z0-9]+(-[a-z0-9]+)*$`. The top-level slugs `api` and `files`
+  are reserved for the server. Names starting `_` or `.` are never
+  pages.
+- Front matter holds `title` (string) and optional `order` (integer). Siblings
+  sort by `order`, then title. Pages without `order` come last. Unknown keys are
+  preserved.
+- The title is the page's H1. Bodies start at H2.
+- Links are relative and work on GitHub: `../adobo-pork/README.md`,
+  `_files/a.png`.
+- Files use UTF-8 and LF.
+- Allowed beyond GitHub Flavored Markdown: GitHub alerts (`> [!NOTE]`),
+  `<details><summary>`, HTML tables where a table has merged cells.
+- Who changed a page and when comes from Git, not front matter.
+
+## Saving
+
+- **Save** makes one commit on `main` and pushes it before replying. If the push
+  fails, the local commit is undone and the reply is an error: a success always
+  means GitHub has it.
+- **Drafts** are separate. The browser keeps each keystroke in IndexedDB, and
+  sends the draft to the server after 3 seconds without typing. The server
+  writes it to the branch `drafts/<person>/<path with / as __>` as one commit on
+  top of the `main` commit the edit began from, replacing the previous one, and
+  pushes in the background. Saving or discarding deletes the branch.
+- A draft of a page that does not exist yet uses `drafts/<person>/new__<id>`.
+- **Conflicts**: a save names the blob it started from. If the page has changed,
+  the server tries `git merge-file`. A clean merge is saved; an overlap returns
+  409 with both versions. Nothing is overwritten silently.
+- The server fetches every 60 seconds and before each write, so edits made on
+  GitHub appear.
+- Writes run one at a time.
+
+## API
+
+JSON, camelCase. Errors use oRPC's form, `{ "defined": true, "code", "status",
+"message", "data"? }`, with upper-case codes such as `NOT_FOUND`, `CONFLICT` and
+`PUSH_FAILED`. `path` is a
+page path, URL-encoded per segment. The home page has the path "", so page
+endpoints take the path as a query parameter.
+
+| Request | Body or query | Reply |
+| --- | --- | --- |
+| `GET /api/me` | | `{ name, email, person, repoUrl }` |
+| `GET /api/tree` | | `{ head, pages: [{ path, title, order, empty, updatedAt, updatedBy }] }` |
+| `GET /api/page?path=` | | `Page` |
+| `PUT /api/page?path=` | `{ markdown, baseBlob, message? }` | `{ page, merged }`, or 409 `CONFLICT` with `data: { current: { markdown, blob, updatedAt, updatedBy }, base }` |
+| `POST /api/page` | `{ parent, title, markdown, draftId? }` | `Page` |
+| `POST /api/page/move?path=` | `{ parent, title?, order? }` | `{ page, linksUpdated }` |
+| `DELETE /api/page?path=` | | `{ deleted }`, the number of pages removed |
+| `GET /api/drafts` | | `{ drafts: [{ path?, draftId?, title, savedAt }] }`, the caller's own |
+| `PUT /api/draft?path=` or `?draftId=` | `{ markdown, baseBlob?, parent? }` | `{ savedAt }` |
+| `GET /api/draft?draftId=` | | `Draft` |
+| `DELETE /api/draft?path=` or `?draftId=` | | 204 |
+| `POST /api/file?path=&name=` or `?draftId=&name=` | raw bytes, at most 20 MB | `{ url, markdownPath }` |
+| `GET /files/<repo path>` | | the attachment |
+| `GET /api/history?path=` | | `{ versions: [{ sha, at, by, message }] }` |
+| `GET /api/version?path=&sha=` | | `{ markdown, sha, at, by }` |
+| `GET /api/search-index` | | `{ head, pages: [{ path, title, markdown }] }` |
+| `GET /api/health` | | `{ ok, head, lastFetchAt, lastFetchError }` |
+
+`web/src/contract/` defines the API: an oRPC contract nested by resource, with a
+Zod schema for every input, reply and error. The web app calls the server
+through oRPC's OpenAPI link, which checks replies against it. The server
+implements the same shapes in `server/src/api_types.rs`, and
+`npm --prefix web run test:contract` runs the real server and validates every
+endpoint against the contract, so the two cannot drift. The two shapes that
+matter most:
+
+```ts
+type Page = {
+  path: string; title: string; markdown: string; // the whole file, front matter included
+  blob: string; updatedAt: string; updatedBy: string; draft: Draft | null;
+};
+type Draft = { markdown: string; baseBlob: string | null; parent: string | null; savedAt: string; pushed: boolean };
+```
+
+`markdownPath` is relative to the page, such as `_files/a.png`. An upload is
+committed with the next save of its page, not on its own; until then it is
+served from the server's disk and included in the draft branch.
+
+Images for a page that does not exist yet are uploaded with its `draftId` and
+served from `/files/_drafts/<draftId>/<name>`. Creating the page with that
+`draftId` moves them to its `_files/`.
+
+`repoUrl` is the docs repository's `https` address on GitHub, or null for any
+other remote. The `markdown` of a new page is the whole file; its front matter
+title equals `title`. In a move, `order` is the zero-based position among the
+new siblings, not counting the moved page: the server renumbers the siblings'
+front matter as needed in the same commit. Without `order`, the page keeps the
+number it has.
+
+A title change on save renames nothing: slugs change only through a move.
+
+## Identity and safety
+
+- Behind Tailscale Serve (`WIKI_IDENTITY=tailscale`) the person comes from the
+  `Tailscale-User-Login` and `Tailscale-User-Name` headers. A request without
+  them gets 401. On a computer (`WIKI_IDENTITY=local`, the default) it is Git's
+  `user.name` and `user.email`. Only loopback addresses are bound, so nothing
+  but Tailscale Serve can set those headers.
+- Writes need the header `X-Wiki: 1` and, when sent, an `Origin` matching
+  `Host`. The `Host` must be loopback or `*.ts.net`.
+- Page HTML is sanitised in the browser. Attachments are served with
+  `nosniff` and a sandboxing `Content-Security-Policy`; types other than
+  images and PDF download.
+- Every path from a request is checked against the slug rule before it touches
+  disk or Git. Git runs without a shell.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `WIKI_DOCS_DIR` | `../cursedwolf-docs-clone` | the server's own clone |
+| `WIKI_DOCS_REMOTE` | required when the clone is missing | clone and push URL |
+| `WIKI_BIND` | `127.0.0.1:8080` | listen address, loopback only |
+| `WIKI_IDENTITY` | `local` | `local` or `tailscale` |
