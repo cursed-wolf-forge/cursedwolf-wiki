@@ -16,9 +16,11 @@ machine costs less than two. It is a separate device on the tailnet, at
 
 ## Deploying
 
-A push to `main` deploys once CI passes. The `deploy` job calls
-`meal-roulette`'s deploy workflow with the new image, on the newest
-`meal-roulette` commit that passed its own CI. It needs the `FLY_API_TOKEN` secret:
+A push to `main` deploys once CI passes, in a few minutes. The `deploy` job takes
+the image the machine is running, replaces `/wiki` in it, and deploys that, so
+`meal-roulette` itself stays as it was. Avoid deploying both at the same moment:
+the later one could put back the other's previous version. It needs the
+`FLY_API_TOKEN` secret:
 
 ```bash
 fly tokens create deploy --app meal-roulette --name cursedwolf-wiki | gh secret set FLY_API_TOKEN --repo kirsten-schelling/cursedwolf-wiki

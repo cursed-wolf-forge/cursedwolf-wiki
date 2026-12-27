@@ -10,18 +10,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--header);
-  padding: 0 8px 0 12px;
+  padding: 8px 8px 4px 10px;
 }
 
 .name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 6px 8px 6px 4px;
+  padding: 4px 8px 4px 4px;
   border-radius: var(--radius);
   color: var(--text);
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
 }

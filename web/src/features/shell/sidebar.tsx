@@ -16,7 +16,7 @@ export function Sidebar() {
     <div className={styles.sidebar}>
       <div className={styles.top}>
         <Link to="/" className={styles.name}>
-          <img src="/logo.svg" alt="" width={20} height={20} />
+          <img src="/logo.svg" alt="" width={40} height={40} />
           Cursed Wolf Wiki
         </Link>
         <IconButton label={`Hide sidebar (${MOD_LABEL}+\\)`} onClick={toggleSidebar}>
