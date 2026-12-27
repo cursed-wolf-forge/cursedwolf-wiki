@@ -19,5 +19,6 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=server /src/target/release/server /wiki/server
 COPY deploy/known_hosts /wiki/known_hosts
+COPY hub/ /wiki/hub/
 COPY --chmod=755 deploy/start.sh /wiki/start.sh
 CMD ["/wiki/server"]

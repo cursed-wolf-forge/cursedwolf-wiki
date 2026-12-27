@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161c23" media="(prefers-color-scheme: dark)" />
+    <title>Cursed Wolf</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="stylesheet" href="/hub.css" />
+    <script type="module" src="/hub.js"></script>
+  </head>
+  <body>
+    <main id="home">
+      <h1><img src="/icon.svg" alt="" width="48" height="48" />Cursed Wolf</h1>
+      <ul id="tools"></ul>
+    </main>
+    <div id="open-tool" hidden>
+      <header>
+        <a id="back" href="#/">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Hub
+        </a>
+        <h2 id="tool-title"></h2>
+        <a id="own-window" target="_blank" rel="noopener">Open separately</a>
+      </header>
+      <div id="frames"></div>
+    </div>
+  </body>
+</html>

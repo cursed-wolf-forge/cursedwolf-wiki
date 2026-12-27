@@ -8,8 +8,7 @@ use rust_embed::{EmbeddedFile, RustEmbed};
 
 const POLICY: &str = "default-src 'self'; img-src 'self' https: data: blob:; \
     media-src 'self' https: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
-    frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; \
-    frame-ancestors 'none'";
+    frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
 #[derive(RustEmbed)]
 #[folder = "../web/dist"]
@@ -48,11 +47,12 @@ fn to_response(path: &str, file: EmbeddedFile, request: &HeaderMap) -> Response 
     let known = request
         .get(header::IF_NONE_MATCH)
         .is_some_and(|value| value.as_bytes() == etag.as_bytes());
+    let policy = format!("{POLICY}; frame-ancestors {}", find_hub(request));
     let headers = [
         (header::CONTENT_TYPE, file.metadata.mimetype()),
         (header::CACHE_CONTROL, caching),
         (header::ETAG, etag.as_str()),
-        (header::CONTENT_SECURITY_POLICY, POLICY),
+        (header::CONTENT_SECURITY_POLICY, policy.as_str()),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "same-origin"),
     ]
@@ -61,4 +61,12 @@ fn to_response(path: &str, file: EmbeddedFile, request: &HeaderMap) -> Response 
         true => (StatusCode::NOT_MODIFIED, headers).into_response(),
         false => (headers, Body::from(file.data)).into_response(),
     }
+}
+
+// The hub is the device named hub on the wiki's own tailnet, and the only site that may frame it.
+fn find_hub(request: &HeaderMap) -> String {
+    request
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok()?.strip_prefix("wiki."))
+        .map_or("'none'".into(), |tailnet| format!("https://hub.{tailnet}"))
 }

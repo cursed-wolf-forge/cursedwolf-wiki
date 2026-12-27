@@ -163,6 +163,7 @@ A title change on save renames nothing: slugs change only through a move.
   passes a peer's connection to any port on to loopback, where the peer could
   set those headers itself. Serve calls a socket `localhost`, so there the real
   host comes from its `X-Forwarded-Host`.
+- Only the hub on the same tailnet may show the wiki in a frame.
 - Writes need the header `X-Wiki: 1` and, when sent, an `Origin` matching
   `Host`. The `Host` must be loopback or `*.ts.net`.
 - Page HTML is sanitised in the browser. Attachments are served with
