@@ -12,7 +12,7 @@ visually or as Markdown, and served by a small Rust server over Tailscale.
 ```bash
 npm --prefix web ci
 npm --prefix web run build
-WIKI_DOCS_REMOTE=https://github.com/kirsten-schelling/cursedwolf-docs.git cargo run -p server
+WIKI_DOCS_REMOTE=https://github.com/cursed-wolf-forge/cursedwolf-docs.git cargo run -p server
 ```
 
 Open http://127.0.0.1:8080.

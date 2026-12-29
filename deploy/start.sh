@@ -9,6 +9,6 @@ unset WIKI_DEPLOY_KEY
 export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/wiki/known_hosts"
 export WIKI_BIND=unix:/run/wiki/http.sock
 export WIKI_DOCS_DIR=/data/wiki/docs
-export WIKI_DOCS_REMOTE=git@github.com:kirsten-schelling/cursedwolf-docs.git
+export WIKI_DOCS_REMOTE=git@github.com:cursed-wolf-forge/cursedwolf-docs.git
 export WIKI_IDENTITY=tailscale
 exec /wiki/server
